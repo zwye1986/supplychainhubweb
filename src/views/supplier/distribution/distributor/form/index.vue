@@ -18,12 +18,8 @@
       <el-divider content-position="left">基础信息</el-divider>
       <el-row :gutter="20">
         <el-col :span="12">
-
-          
           <el-form-item label="分销商名称" prop="buyerName">
-            <el-input v-model="formData.b
-            
-            uyerName" placeholder="请输入分销商企业全称" maxlength="100" />
+            <el-input v-model="formData.buyerName" placeholder="请输入分销商企业全称" maxlength="100" />
           </el-form-item>
         </el-col>
         <el-col :span="12">
@@ -60,26 +56,8 @@
             >
               <el-option
                 v-for="item in parentOptions"
-
-
-                
-
-
-
-
-
                 :key="item.buyerCode"
-                :label="`${item.buyerName}（${getDictLabel('supply_chain_distribution_level', item.
-
-
-
-
-
-
-
-
-
-                ) || '-'}）`"
+                :label="`${item.buyerName}（${getDictLabel('supply_chain_distribution_level', item.distributionLevel) || '-'}）`"
                 :value="item.buyerCode"
               />
             </el-select>
