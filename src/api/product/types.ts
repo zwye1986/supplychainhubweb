@@ -324,8 +324,10 @@ export interface SkuDetail
   /** 管理状态：0草稿，10启用，20停用，90已归档 */
   status?: number | string
   supplyPrice?: number | null
-  taxRateDisplay?: string | null
-  taxAmount?: number | null
+  /** 是否含税，仅记录展示，不参与价格计算 */
+  taxIncluded?: boolean | null
+  /** 税率，0.0600 表示 6%，仅记录展示 */
+  taxRate?: number | null
   suppliers?: SupplierSimpleInfo[]
   totalInventory?: number
 }
