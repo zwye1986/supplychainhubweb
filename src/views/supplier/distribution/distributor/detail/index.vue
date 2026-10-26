@@ -1,12 +1,5 @@
 <template>
-  <el-drawer
-    v-model="drawerVisible"
-    title="分销商详情"
-    size="80%"
-    append-to-body
-    destroy-on-close
-    @closed="handleClosed"
-  >
+  <el-drawer v-model="drawerVisible" title="分销商详情" size="80%" append-to-body destroy-on-close @closed="handleClosed">
     <div v-loading="loading">
       <div class="flex items-start justify-between">
         <div class="min-w-0">
@@ -22,20 +15,10 @@
         </div>
         <div>
           <el-button type="primary" @click="openEdit">编辑</el-button>
-          <el-button
-            v-if="distributor.status === 'SUSPENDED'"
-            type="success"
-            plain
-            @click="handleStatusChange('ACTIVE')"
-          >
+          <el-button v-if="distributor.status === 'SUSPENDED'" type="success" plain @click="handleStatusChange('ACTIVE')">
             恢复
           </el-button>
-          <el-button
-            v-if="distributor.status === 'BLACKLIST'"
-            type="success"
-            plain
-            @click="handleStatusChange('ACTIVE')"
-          >
+          <el-button v-if="distributor.status === 'BLACKLIST'" type="success" plain @click="handleStatusChange('ACTIVE')">
             移出黑名单
           </el-button>
         </div>
@@ -81,12 +64,7 @@
             </el-row>
 
             <el-divider content-position="left">联系信息</el-divider>
-            <el-table
-              :data="distributor.contacts || []"
-              border
-              class="mb-24px"
-              header-cell-class-name="!font-400"
-            >
+            <el-table :data="distributor.contacts || []" border class="mb-24px" header-cell-class-name="!font-400">
               <el-table-column label="姓名" min-width="140" align="center">
                 <template #default="{ row }">{{ displayText(row.name) }}</template>
               </el-table-column>
@@ -113,13 +91,7 @@
               <el-col :span="12">
                 <el-form-item label="商品类型">
                   <template v-if="productTypeItems.length">
-                    <el-tag
-                      v-for="item in productTypeItems"
-                      :key="item.id"
-                      class="m-2px"
-                      size="small"
-                      type="success"
-                    >
+                    <el-tag v-for="item in productTypeItems" :key="item.id" class="m-2px" size="small" type="success">
                       {{ item.name }}
                     </el-tag>
                   </template>
@@ -161,7 +133,7 @@
               <el-col :span="12">
                 <el-form-item label="合作开始时间">
                   {{
-                    displayText(distributor.cooperationStartedAt || distributor.cooperationStartDate)
+                    formatNullableDate(distributor.cooperationStartedAt || distributor.cooperationStartDate)
                   }}
                 </el-form-item>
               </el-col>
@@ -264,11 +236,7 @@
         </el-tab-pane>
 
         <el-tab-pane label="分销商品" name="product" lazy>
-          <ProductList
-            v-if="buyerCode"
-            :buyer-code="buyerCode"
-            :product-type-items="productTypeItems"
-          />
+          <ProductList v-if="buyerCode" :buyer-code="buyerCode" :product-type-items="productTypeItems" />
         </el-tab-pane>
 
         <el-tab-pane label="路由配置" name="routing" lazy>
@@ -276,12 +244,7 @@
         </el-tab-pane>
 
         <el-tab-pane label="分销层级" name="hierarchy" lazy>
-          <HierarchyList
-            v-if="buyerCode"
-            :buyer-code="buyerCode"
-            :buyer-name="displayName"
-            @open-detail="handleOpenChildDetail"
-          />
+          <HierarchyList v-if="buyerCode" :buyer-code="buyerCode" :buyer-name="displayName" @open-detail="handleOpenChildDetail" />
         </el-tab-pane>
       </el-tabs>
     </div>
@@ -289,201 +252,200 @@
 </template>
 
 <script lang="ts" setup>
-import {
-  DistributorApi,
-  DistributorVO,
-  NamedRef,
-  toProductTypeItems
-} from '@/api/supplier/distribution'
-import { getDictLabel } from '@/utils/dict'
-import { formatCentsYuan } from '@/utils/money'
-import InvoiceInfo from './InvoiceInfo.vue'
-import ProjectList from './ProjectList.vue'
-import ProductList from './ProductList.vue'
-import RoutingConfig from './RoutingConfig.vue'
-import HierarchyList from './HierarchyList.vue'
-import AttachmentList from '@/components/AttachmentList/index.vue'
+  import {
+    DistributorApi,
+    DistributorVO,
+    NamedRef,
+    toProductTypeItems
+  } from '@/api/supplier/distribution'
+  import { getDictLabel } from '@/utils/dict'
+  import { formatCentsYuan } from '@/utils/money'
+  import { formatNullableDate } from '@/utils/formatTime'
+  import InvoiceInfo from './InvoiceInfo.vue'
+  import ProjectList from './ProjectList.vue'
+  import ProductList from './ProductList.vue'
+  import RoutingConfig from './RoutingConfig.vue'
+  import HierarchyList from './HierarchyList.vue'
+  import AttachmentList from '@/components/AttachmentList/index.vue'
 
-defineOptions({ name: 'DistributorDetailDrawer' })
+  defineOptions({ name: 'DistributorDetailDrawer' })
 
-const props = defineProps<{
-  modelValue: boolean
-  buyerCode?: string
-}>()
+  const props = defineProps<{
+    modelValue: boolean
+    buyerCode?: string
+  }>()
 
-const emit = defineEmits(['update:modelValue', 'success', 'edit', 'open-detail'])
-const message = useMessage()
+  const emit = defineEmits(['update:modelValue', 'success', 'edit', 'open-detail'])
+  const message = useMessage()
 
-const drawerVisible = computed({
-  get: () => props.modelValue,
-  set: (val) => emit('update:modelValue', val)
-})
+  const drawerVisible = computed({
+    get: () => props.modelValue,
+    set: (val) => emit('update:modelValue', val)
+  })
 
-const loading = ref(false)
-const activeTab = ref('basic')
-const distributor = ref<DistributorVO>({} as DistributorVO)
+  const loading = ref(false)
+  const activeTab = ref('basic')
+  const distributor = ref<DistributorVO>({} as DistributorVO)
 
-const displayName = computed(
-  () => distributor.value.buyerName || distributor.value.name || ''
-)
-const displayCode = computed(
-  () => distributor.value.buyerCode || distributor.value.code || props.buyerCode || ''
-)
-const distributionLevel = computed(
-  () => distributor.value.distributionLevel ?? distributor.value.level
-)
-
-const displayText = (value?: string | number | null) => {
-  if (value === undefined || value === null || value === '') return '-'
-  return String(value)
-}
-
-const getBuyerStatusType = (status?: string) => {
-  if (status === 'ACTIVE') return 'success'
-  if (status === 'SUSPENDED') return 'warning'
-  if (status === 'BLACKLIST') return 'danger'
-  return 'info'
-}
-
-const namedRefValues = (refs?: NamedRef[] | null, fallback?: Array<string | number>) => {
-  const fromRefs = (refs || [])
-    .map((item) => item?.id ?? item?.name)
-    .filter((value) => value !== undefined && value !== null && String(value).trim().length > 0)
-    .map(String)
-  const values = fromRefs.length ? fromRefs : (fallback || []).map(String)
-  return [...new Set(values.filter(Boolean))]
-}
-
-const cooperationModes = computed(() => {
-  const modes = distributor.value.cooperationModes?.length
-    ? distributor.value.cooperationModes
-    : distributor.value.cooperationMode || []
-  return [...new Set(modes.filter(Boolean))]
-})
-
-const sellableCategories = computed(() => {
-  const values = distributor.value.sellableCategories || distributor.value.categoryL1Ids
-  if (values?.length) return values.map(String)
-  return namedRefValues(
-    distributor.value.categoryL1s || distributor.value.categories,
-    distributor.value.category
+  const displayName = computed(() => distributor.value.buyerName || distributor.value.name || '')
+  const displayCode = computed(
+    () => distributor.value.buyerCode || distributor.value.code || props.buyerCode || ''
   )
-})
-
-const productTypeItems = computed(() => {
-  if (distributor.value.productTypes?.length) {
-    return toProductTypeItems(distributor.value.productTypes)
-  }
-  return toProductTypeItems(
-    namedRefValues(distributor.value.categoryL2s, distributor.value.productType)
+  const distributionLevel = computed(
+    () => distributor.value.distributionLevel ?? distributor.value.level
   )
-})
 
-const licenseFileKeys = computed(
-  () => distributor.value.licenseFileKeys || distributor.value.businessLicenseUrls || []
-)
-
-const qualificationFileKeys = computed(
-  () => distributor.value.qualificationFileKeys || distributor.value.otherCertUrls || []
-)
-
-const integrationText = computed(() => {
-  const methods = distributor.value.integrationModes || distributor.value.integrationMethods || []
-  if (!methods.length) return '-'
-  return methods
-    .map((method) => getDictLabel('supply_chain_integration_mode', method) || method)
-    .join('、')
-})
-
-const accountBalanceText = computed(() => {
-  if (distributor.value.accountBalanceCents != null) {
-    return formatCentsYuan(distributor.value.accountBalanceCents)
+  const displayText = (value?: string | number | null) => {
+    if (value === undefined || value === null || value === '') return '-'
+    return String(value)
   }
-  if (distributor.value.accountBalance === undefined || distributor.value.accountBalance === null) {
-    return '-'
+
+  const getBuyerStatusType = (status?: string) => {
+    if (status === 'ACTIVE') return 'success'
+    if (status === 'SUSPENDED') return 'warning'
+    if (status === 'BLACKLIST') return 'danger'
+    return 'info'
   }
-  return Number(distributor.value.accountBalance).toFixed(2)
-})
 
-let fetchSeq = 0
-
-const getDetail = async (buyerCode?: string) => {
-  const code = buyerCode || props.buyerCode
-  if (!code) return
-  const seq = ++fetchSeq
-  loading.value = true
-  try {
-    const data = await DistributorApi.getDistributor(code)
-    if (seq !== fetchSeq) return
-    distributor.value = {
-      ...data,
-      contacts: data.contacts || [],
-      cooperationModes: data.cooperationModes || [],
-      productTypes: data.productTypes || [],
-      sellableCategories: (data.sellableCategories || data.categoryL1Ids || []).map(String),
-      categoryL1s: data.categoryL1s || [],
-      categoryL2s: data.categoryL2s || [],
-      integrationModes: data.integrationModes || [],
-      licenseFileKeys: data.licenseFileKeys || [],
-      qualificationFileKeys: data.qualificationFileKeys || []
-    }
-  } finally {
-    if (seq === fetchSeq) loading.value = false
+  const namedRefValues = (refs?: NamedRef[] | null, fallback?: Array<string | number>) => {
+    const fromRefs = (refs || [])
+      .map((item) => item?.id ?? item?.name)
+      .filter((value) => value !== undefined && value !== null && String(value).trim().length > 0)
+      .map(String)
+    const values = fromRefs.length ? fromRefs : (fallback || []).map(String)
+    return [...new Set(values.filter(Boolean))]
   }
-}
 
-watch(
-  () => [props.modelValue, props.buyerCode] as const,
-  ([visible]) => {
-    if (!visible || !props.buyerCode) return
-    activeTab.value = 'basic'
-    getDetail()
-  },
-  { flush: 'post' }
-)
+  const cooperationModes = computed(() => {
+    const modes = distributor.value.cooperationModes?.length
+      ? distributor.value.cooperationModes
+      : distributor.value.cooperationMode || []
+    return [...new Set(modes.filter(Boolean))]
+  })
 
-const openEdit = () => {
-  const code = displayCode.value
-  if (!code) return
-  emit('edit', code)
-}
-
-const handleOpenChildDetail = (buyerCode?: string) => {
-  emit('open-detail', buyerCode)
-}
-
-const getStatusActionText = (targetStatus: string) => {
-  if (targetStatus === 'SUSPENDED') return '暂停分销'
-  if (targetStatus === 'BLACKLIST') return '移入黑名单'
-  if (distributor.value.status === 'BLACKLIST') return '移出黑名单'
-  return '恢复合作'
-}
-
-const handleStatusChange = async (status: string) => {
-  const buyerCode = displayCode.value
-  if (!buyerCode) {
-    message.error('缺少分销商编号，无法变更状态')
-    return
-  }
-  const actionText = getStatusActionText(status)
-  try {
-    await message.confirm(
-      `确认将分销商「${displayName.value}」${actionText}吗？`,
-      `${actionText}确认`
+  const sellableCategories = computed(() => {
+    const values = distributor.value.sellableCategories || distributor.value.categoryL1Ids
+    if (values?.length) return values.map(String)
+    return namedRefValues(
+      distributor.value.categoryL1s || distributor.value.categories,
+      distributor.value.category
     )
-    await DistributorApi.batchUpdateDistributorStatus([buyerCode], status)
-    message.success(`${actionText}成功`)
-    await getDetail()
-    emit('success')
-  } catch {}
-}
+  })
 
-const handleClosed = () => {
-  if (props.modelValue) return
-  fetchSeq++
-  distributor.value = {} as DistributorVO
-  activeTab.value = 'basic'
-}
+  const productTypeItems = computed(() => {
+    if (distributor.value.productTypes?.length) {
+      return toProductTypeItems(distributor.value.productTypes)
+    }
+    return toProductTypeItems(
+      namedRefValues(distributor.value.categoryL2s, distributor.value.productType)
+    )
+  })
 
-defineExpose({ reload: getDetail })
+  const licenseFileKeys = computed(
+    () => distributor.value.licenseFileKeys || distributor.value.businessLicenseUrls || []
+  )
+
+  const qualificationFileKeys = computed(
+    () => distributor.value.qualificationFileKeys || distributor.value.otherCertUrls || []
+  )
+
+  const integrationText = computed(() => {
+    const methods = distributor.value.integrationModes || distributor.value.integrationMethods || []
+    if (!methods.length) return '-'
+    return methods
+      .map((method) => getDictLabel('supply_chain_integration_mode', method) || method)
+      .join('、')
+  })
+
+  const accountBalanceText = computed(() => {
+    if (distributor.value.accountBalanceCents != null) {
+      return formatCentsYuan(distributor.value.accountBalanceCents)
+    }
+    if (distributor.value.accountBalance === undefined || distributor.value.accountBalance === null) {
+      return '-'
+    }
+    return Number(distributor.value.accountBalance).toFixed(2)
+  })
+
+  let fetchSeq = 0
+
+  const getDetail = async (buyerCode?: string) => {
+    const code = buyerCode || props.buyerCode
+    if (!code) return
+    const seq = ++fetchSeq
+    loading.value = true
+    try {
+      const data = await DistributorApi.getDistributor(code)
+      if (seq !== fetchSeq) return
+      distributor.value = {
+        ...data,
+        contacts: data.contacts || [],
+        cooperationModes: data.cooperationModes || [],
+        productTypes: data.productTypes || [],
+        sellableCategories: (data.sellableCategories || data.categoryL1Ids || []).map(String),
+        categoryL1s: data.categoryL1s || [],
+        categoryL2s: data.categoryL2s || [],
+        integrationModes: data.integrationModes || [],
+        licenseFileKeys: data.licenseFileKeys || [],
+        qualificationFileKeys: data.qualificationFileKeys || []
+      }
+    } finally {
+      if (seq === fetchSeq) loading.value = false
+    }
+  }
+
+  watch(
+    () => [props.modelValue, props.buyerCode] as const,
+    ([visible]) => {
+      if (!visible || !props.buyerCode) return
+      activeTab.value = 'basic'
+      getDetail()
+    },
+    { flush: 'post' }
+  )
+
+  const openEdit = () => {
+    const code = displayCode.value
+    if (!code) return
+    emit('edit', code)
+  }
+
+  const handleOpenChildDetail = (buyerCode?: string) => {
+    emit('open-detail', buyerCode)
+  }
+
+  const getStatusActionText = (targetStatus: string) => {
+    if (targetStatus === 'SUSPENDED') return '暂停分销'
+    if (targetStatus === 'BLACKLIST') return '移入黑名单'
+    if (distributor.value.status === 'BLACKLIST') return '移出黑名单'
+    return '恢复合作'
+  }
+
+  const handleStatusChange = async (status: string) => {
+    const buyerCode = displayCode.value
+    if (!buyerCode) {
+      message.error('缺少分销商编号，无法变更状态')
+      return
+    }
+    const actionText = getStatusActionText(status)
+    try {
+      await message.confirm(
+        `确认将分销商「${displayName.value}」${actionText}吗？`,
+        `${actionText}确认`
+      )
+      await DistributorApi.batchUpdateDistributorStatus([buyerCode], status)
+      message.success(`${actionText}成功`)
+      await getDetail()
+      emit('success')
+    } catch {}
+  }
+
+  const handleClosed = () => {
+    if (props.modelValue) return
+    fetchSeq++
+    distributor.value = {} as DistributorVO
+    activeTab.value = 'basic'
+  }
+
+  defineExpose({ reload: getDetail })
 </script>

@@ -27,9 +27,11 @@
       <el-table-column prop="keyVersion" label="版本" width="80" />
       <el-table-column prop="status" label="状态" width="120" />
       <el-table-column prop="maskedHint" label="脱敏提示" min-width="150" />
-      <el-table-column prop="validFrom" label="生效时间" min-width="180" />
+      <el-table-column prop="validFrom" label="生效时间" min-width="180">
+        <template #default="{ row }">{{ formatNullableDate(row.validFrom) }}</template>
+      </el-table-column>
       <el-table-column prop="validTo" label="失效时间" min-width="180">
-        <template #default="scope">{{ scope.row.validTo || '-' }}</template>
+        <template #default="{ row }">{{ formatNullableDate(row.validTo) }}</template>
       </el-table-column>
     </el-table>
 
@@ -174,6 +176,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { useMessage } from '@/hooks/web/useMessage'
 import { checkPermi } from '@/utils/permission'
+import { formatNullableDate } from '@/utils/formatTime'
 import {
   ProjectApi,
   type ProjectCapability,

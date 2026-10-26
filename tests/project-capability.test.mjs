@@ -3,6 +3,9 @@ import { test } from 'node:test'
 import { reactive } from 'vue'
 import { mountProductList, flushProductList as flush } from './support/product-list-sfc-harness.mjs'
 
+// 日期展示沿用浏览器本地时区；固定验收时区，避免依赖执行机器设置。
+process.env.TZ = 'Asia/Shanghai'
+
 const rows = (status = 'NOT_ENABLED', version = null) =>
   ['STANDARD_PRODUCT', 'O2O', 'INSTORE'].map((capabilityCode) => ({
     capabilityCode,
@@ -19,7 +22,8 @@ function mount(options = {}) {
   const http = {
     async get(req) {
       calls.push(['get', req.url])
-      if (req.url.endsWith('/credentials')) return { appId: null, credentials: [] }
+      if (req.url.endsWith('/credentials'))
+        return options.credentials ?? { appId: null, credentials: [] }
       if (options.readError) throw new Error('offline')
       if (options.read) return options.read(req)
       return current
@@ -54,6 +58,38 @@ function mount(options = {}) {
   return { ...view, calls, notices, props }
 }
 const button = (view, text) => view.allButtons().find((b) => b.text.trim() === text)
+
+test('项目凭证生效和失效时间统一显示到秒，兼容时间戳和日期字符串，空值显示横线', async () => {
+  for (const [validFrom, validTo, expectedFrom, expectedTo] of [
+    [1792567878039, 1792598645000, '2026-10-21 15:31:18', '2026-10-22 00:04:05'],
+    ['1792567878039', '1792598645000', '2026-10-21 15:31:18', '2026-10-22 00:04:05'],
+    ['2026-10-21 15:31:18', '2026-10-22 00:04:05', '2026-10-21 15:31:18', '2026-10-22 00:04:05'],
+    ['', null, '-', '-']
+  ]) {
+    const v = mount({
+      credentials: {
+        appId: 'AP_TEST',
+        credentials: [
+          { keyVersion: 1, status: 'CURRENT', maskedHint: 'test****hint', validFrom, validTo }
+        ]
+      }
+    })
+    try {
+      await flush()
+      const columns = v.components('ElTableColumn')
+      assert.equal(
+        columns.find((column) => column.props.label === '生效时间').text.trim(),
+        expectedFrom
+      )
+      assert.equal(
+        columns.find((column) => column.props.label === '失效时间').text.trim(),
+        expectedTo
+      )
+    } finally {
+      v.unmount()
+    }
+  }
+})
 
 test('首次开启提交null版本并查询，不自动授予其他能力', async () => {
   const v = mount()
