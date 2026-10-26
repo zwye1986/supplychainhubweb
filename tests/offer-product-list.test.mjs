@@ -45,12 +45,37 @@ for (const status of ['PUBLISHED', 'SUSPENDED', 'DRAFT']) test(`${status}技术�
   const { view, reads, writes } = await mountOffer({ status, canPublish: false, platformSkuStatus: 20 })
   try {
     view.state.openEdit(view.state.list[0])
+    await flushProductList()
+    assert.ok(view.text().includes('合作报价保存即生效'))
+    assert.ok(view.text().includes('需在商品中心手动上架'))
+    assert.equal(view.text().includes('待发布变更'), false)
     await view.state.submitPrice()
     assert.equal(writes.length, 1)
     assert.equal(writes[0].url, '/supply-chain/suppliers/SPL_004/offers/OF_1')
     assert.equal(reads.filter(req => req.url.endsWith('/offers')).length, 2)
     assert.ok(view.messages.some(item => item.text.includes('已生效')))
     assert.ok(view.messages.some(item => item.text.includes('仍为已下架')))
+  } finally { view.unmount() }
+})
+test('批量改价保留保存即生效与手动上架提示，不恢复旧发布流程', async () => {
+  const { view, reads, writes } = await mountOffer({ status: 'DRAFT', canPublish: false, platformSkuStatus: 20 })
+  try {
+    view.state.handleSelectionChange(view.state.list)
+    view.state.openBatchPrice()
+    await flushProductList()
+    assert.ok(view.components('Dialog').some(item => item.props.title === '批量改价'))
+    assert.ok(view.text().includes('合作报价保存即生效'))
+    assert.ok(view.text().includes('需在商品中心手动上架'))
+    assert.equal(view.text().includes('待发布变更'), false)
+    await view.state.submitPrice()
+    assert.equal(writes.length, 1)
+    assert.equal(writes[0].url, '/supply-chain/suppliers/SPL_004/offers/OF_1')
+    assert.equal(writes[0].data.unitPriceCents, 9500)
+    assert.equal(Object.hasOwn(writes[0].data, 'status'), false)
+    assert.equal(reads.filter(req => req.url.endsWith('/offers')).length, 2)
+    assert.ok(view.messages.some(item => item.type === 'success' && item.text.includes('已生效')))
+    assert.equal(view.messages.some(item => item.text.includes('待发布变更')), false)
+    assert.equal(view.state.priceVisible, false)
   } finally { view.unmount() }
 })
 test('明确业务拒绝不报告商业保存成功', async () => {

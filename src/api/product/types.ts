@@ -401,6 +401,10 @@ export interface ProductCategoryVO {
   /** 分类节点内部全局短序号，供直接子分类编码父段引用 */
   categoryNodeNo?: number
   categoryName: string
+  /** 顶级分类配置的商品类型；子分类继承父级全部类型 */
+  typeCodes?: string[]
+  /** 首项商品类型，兼容历史单值数据 */
+  productType?: string
   categoryLevel?: number
   parentId?: number
   parentCategoryCode?: string
@@ -419,6 +423,8 @@ export interface CategorySaveReqVO {
   categoryCode?: string
   categoryName: string
   parentCategoryCode?: string | null
+  /** 顶级分类必填；子分类不提交，由后端继承父级商品类型 */
+  typeCodes?: string[]
   sort?: number
   visible?: number
   status?: number

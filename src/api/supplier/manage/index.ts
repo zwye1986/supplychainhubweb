@@ -1,4 +1,5 @@
 import request from '@/config/axios'
+import qs from 'qs'
 
 export type {
   SupplierContactVO,
@@ -52,11 +53,30 @@ import type {
 } from './types'
 
 export const SupplierApi = {
-  getSupplierPage: async (params: SupplierPageParam | any) => {
-    return await request.get({ url: '/supply-chain/suppliers', params })
+  getSupplierPage: async (params: SupplierPageParam = {}) => {
+    const query: Record<string, unknown> = {
+      pageNo: params.pageNo ?? 1,
+      pageSize: params.pageSize ?? 20
+    }
+    if (params.supplierName?.trim()) query.supplierName = params.supplierName.trim()
+    if (params.supplierCode?.trim()) query.supplierCode = params.supplierCode.trim()
+    for (const key of ['sellableCategories', 'supplyModes', 'status'] as const) {
+      const values = params[key]?.filter((value) => value != null && value !== '')
+      if (values?.length) query[key] = values
+    }
+    // 日期按 Asia/Shanghai 本地时间原样提交，不做 ISO/UTC 转换。
+    if (params.updatedFrom) query.updatedFrom = params.updatedFrom
+    if (params.updatedTo) query.updatedTo = params.updatedTo
+    if (params.view) query.view = params.view
+    return await request.get({
+      url: '/supply-chain/suppliers',
+      params: query,
+      paramsSerializer: (query: Record<string, unknown>) =>
+        qs.stringify(query, { arrayFormat: 'repeat', skipNulls: true })
+    })
   },
 
-  /** 获取供应商名称列表（供下拉选择，view=simple，字段 id / supplierName） */
+  /** 获取正常供应商名称列表（view=simple，字段 supplierCode / supplierName） */
   getSupplierNameList: async (queryParams: any) => {
     return await request.get({
       url: '/supply-chain/suppliers',
@@ -74,7 +94,7 @@ export const SupplierApi = {
     return await request.post({ url: '/supply-chain/suppliers', data })
   },
 
-  /** 编辑供应商档案 */
+  /** 编辑供应商档案；openingBalanceCents 可设置当前账户余额，省略则不修改余额 */
   updateSupplier: async (supplierCode: string, data: SupplierSaveReqVO) => {
     return await request.put({ url: `/supply-chain/suppliers/${supplierCode}`, data })
   },

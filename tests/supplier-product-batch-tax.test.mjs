@@ -35,6 +35,41 @@ async function mountSelection() {
   return view
 }
 
+test('批量供应价/折扣初始、清空和重新打开时留空，显示占位提示', async () => {
+  const view = await mountSelection()
+  try {
+    const priceInput = () => view.components('ElInputNumber').find((item) => item.props.placeholder === '供应价/折扣')
+    assert.equal(priceInput().props.modelValue, undefined)
+    view.state.batchConfig.priceMode = 'DISCOUNT'
+    await flushProductList()
+    assert.equal(priceInput().props.modelValue, undefined)
+    priceInput().props['onUpdate:modelValue'](90)
+    view.state.applyBatch()
+    assert.ok(view.state.selectedList.every((item) => item.discountBp === 9000))
+    view.state.resetBatchConfig()
+    await flushProductList()
+    assert.equal(priceInput().props.modelValue, undefined)
+    assert.ok(view.state.selectedList.every((item) => item.unitPriceCents === undefined && item.discountBp === undefined))
+    priceInput().props['onUpdate:modelValue'](19.9)
+    view.state.applyBatch()
+    assert.ok(view.state.selectedList.every((item) => item.unitPriceCents === 1990))
+    await view.exposed.open()
+    await flushProductList()
+    assert.equal(priceInput().props.modelValue, undefined)
+  } finally { view.unmount() }
+})
+
+test('批量配置供货上限和最低起购量输入框前显示标签', async () => {
+  const view = await mountSelection()
+  try {
+    for (const [label, value] of [['供货上限', 9999999], ['最低起购量', 1]]) {
+      const input = view.components('ElInputNumber').find((item) => item.props['aria-label'] === `批量${label}`)
+      assert.equal(input.props.modelValue, value)
+      assert.ok(view.text().includes(label))
+    }
+  } finally { view.unmount() }
+})
+
 test('新增供应商品批量区显示是否含税与税率，默认不含税时税率禁用', async () => {
   const view = await mountSelection()
   try {
@@ -86,6 +121,27 @@ test('清空批量配置同时重置已选SKU的是否含税和税率', async ()
     assert.equal(view.state.batchConfig.taxIncluded, false)
     assert.equal(view.state.batchConfig.taxRateCode, undefined)
     assert.ok(view.state.selectedList.every((item) => item.taxIncluded === false && item.taxRateCode === undefined))
+  } finally { view.unmount() }
+})
+
+test('供应商商品编码放在每个SKU下方输入区域的第一项，不放在标题栏', async () => {
+  const view = await mountSelection()
+  try {
+    const fields = []
+    const headers = []
+    const visit = (node) => {
+      if (node.props?.class === 'selected-sku__fields') fields.push(node)
+      if (node.props?.class === 'selected-sku__header') headers.push(node)
+      node.children?.forEach(visit)
+    }
+    visit(view.container)
+    assert.equal(fields.length, 2)
+    for (const field of fields) {
+      assert.equal(field.children[0].children[0].text, '供应商商品编码')
+    }
+    for (const header of headers) {
+      assert.equal(header.children.filter((node) => node.tag).length, 1)
+    }
   } finally { view.unmount() }
 })
 

@@ -1,24 +1,38 @@
 <template>
   <el-dialog v-model="dialogVisible" :title="dialogTitle" width="620px" append-to-body>
     <el-form ref="formRef" v-loading="formLoading" :model="formData" :rules="formRules" label-width="120px">
-      <el-form-item label="所属父分类" prop="parentCategoryCode">
-        <ProductCategory v-model="formData.parentCategoryCode" :disabled="isEdit" :exclude-code="isEdit ? formData.categoryCode : undefined" placeholder="请选择父分类，不选则为一级分类" />
-      </el-form-item>
-      <el-form-item label="商品类型" prop="typeCodes">
-        <ProductType v-model="formData.typeCodes" />
+      <el-form-item label="分类编码" prop="categoryCode">
+        <el-input v-model="formData.categoryCode" maxlength="11" :placeholder="categoryCodeHint" disabled />
+        <div class="text-12px text-gray-400">{{ categoryCodeHint }}</div>
       </el-form-item>
       <el-form-item label="分类名称" prop="categoryName">
         <el-input v-model="formData.categoryName" maxlength="50" placeholder="请输入分类名称" />
       </el-form-item>
-      <el-form-item label="分类编码" prop="categoryCode">
-        <el-input v-model="formData.categoryCode" maxlength="11" :placeholder="categoryCodeHint" disabled />
-        <div class="text-12px text-gray-400">{{ categoryCodeHint }}</div>
+      <el-form-item label="所属父分类" prop="parentCategoryCode">
+        <ProductCategory v-model="formData.parentCategoryCode" :disabled="isEdit" :exclude-code="isEdit ? formData.categoryCode : undefined" placeholder="请选择父分类，不选则为一级分类" />
+      </el-form-item>
+      <el-form-item v-if="!formData.parentCategoryCode" label="商品类型" prop="typeCodes">
+        <ProductType v-model="formData.typeCodes" />
+      </el-form-item>
+      <el-form-item v-else label="商品类型">
+        <span class="text-12px text-gray-400">自动继承父分类的全部商品类型，无需填写</span>
       </el-form-item>
       <el-form-item v-if="isEdit" label="子分类父段">
         <span>{{ formData.categoryNodeNo?.toString().padStart(3, '0') || '—' }}</span>
       </el-form-item>
       <el-form-item label="状态" prop="status">
         <el-switch v-model="formData.status" :active-value="CATEGORY_STATUS.ENABLED" :inactive-value="CATEGORY_STATUS.DISABLED" />
+      </el-form-item>
+      <el-form-item label="排序" prop="sort">
+        <el-input-number
+          :controls="false"
+          v-model="formData.sort"
+          :min="0"
+          :value-on-clear="undefined"
+          controls-position="right"
+          class="!w-180px"
+        />
+        <span class="ml-8px text-12px text-gray-400">越小越靠前</span>
       </el-form-item>
       <el-form-item label="分类描述" prop="remark">
         <el-input v-model="formData.remark" type="textarea" maxlength="200" show-word-limit />
@@ -71,11 +85,11 @@
       ? `CAT_${String(parentNo).padStart(3, '0')}_001；父段须匹配所选父分类，不填自动生成`
       : '请选择有效父分类，系统将使用其内部父段生成编码'
   })
-  const formRules = {
-    typeCodes: [{ required: true, message: '请选择商品类型', trigger: 'change' }],
+  const formRules = computed(() => ({
+    typeCodes: [{ required: !formData.parentCategoryCode, message: '请选择商品类型', trigger: 'change' }],
     categoryName: [{ required: true, message: '请输入分类名称', trigger: 'blur' }],
     status: [{ required: true, message: '请选择状态', trigger: 'change' }]
-  }
+  }))
 
   const findCodeById = (nodes: ProductCategoryVO[], id?: number): string | undefined => {
     if (id == null || id === 0) return undefined
@@ -113,6 +127,7 @@
       originalStatus.value = data.status
       const source: Record<string, unknown> = {
         ...data,
+        typeCodes: data.typeCodes?.length ? data.typeCodes : data.productType ? [data.productType] : [],
         parentCategoryCode: data.parentCategoryCode || findCodeById(categoryTree.value, data.parentId)
       }
       for (const key of Object.keys(formData) as Array<keyof typeof formData>) {
@@ -130,8 +145,9 @@
     formLoading.value = true
     try {
       let savedCode = formData.categoryCode
-      const payload = { ...formData }
-      delete (payload as typeof payload & { categoryNodeNo?: number }).categoryNodeNo
+      const payload: Partial<typeof formData> & Pick<typeof formData, 'categoryName'> = { ...formData }
+      delete payload.categoryNodeNo
+      if (formData.parentCategoryCode) delete payload.typeCodes
       if (isEdit.value) {
         await ProductCategoryApi.updateCategory(formData.categoryCode, payload)
       } else {

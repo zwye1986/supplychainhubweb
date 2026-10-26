@@ -2,7 +2,7 @@
   <ContentWrap>
     <el-form
       ref="queryFormRef"
-      class="-mb-15px search-form"
+      class="search-form"
       :model="queryParams"
       :inline="true"
       label-width="96px"
@@ -61,12 +61,7 @@
         </el-select>
       </el-form-item>
       <el-form-item label="关联分销商" prop="buyerCode">
-        <el-select
-          v-model="queryParams.buyerCode"
-          placeholder="请选择分销商"
-          filterable
-          clearable
-        >
+        <el-select v-model="queryParams.buyerCode" placeholder="请选择分销商" filterable clearable>
           <el-option
             v-for="item in buyerOptions"
             :key="item.buyerCode"
@@ -101,18 +96,30 @@
           end-placeholder="结束日期"
         />
       </el-form-item>
-      <el-form-item>
-        <el-button @click="handleQuery">
-          <Icon icon="ep:search" class="mr-5px" /> 搜索
+      <el-form-item class="project-query-actions">
+        <el-button @click="handleQuery" type="primary">
+          <span
+            class="project-query-button-content inline-flex items-center justify-center gap-5px leading-none"
+          >
+            <Icon icon="ep:search" />
+            <span class="!ml-0 leading-none">搜索</span>
+          </span>
         </el-button>
         <el-button @click="resetQuery">
-          <Icon icon="ep:refresh" class="mr-5px" /> 重置
-        </el-button>
-        <el-button type="primary" plain @click="openForm()">
-          <Icon icon="ep:plus" class="mr-5px" /> 创建项目
+          <span
+            class="project-query-button-content inline-flex items-center justify-center gap-5px leading-none"
+          >
+            <Icon icon="ep:refresh" />
+            <span class="!ml-0 leading-none">重置</span>
+          </span>
         </el-button>
       </el-form-item>
     </el-form>
+    <div class="project-toolbar flex items-center pl-28px">
+      <el-button type="primary" plain @click="openForm()">
+        <Icon icon="ep:plus" class="mr-5px" /> 创建项目
+      </el-button>
+    </div>
   </ContentWrap>
 
   <ContentWrap v-loading="loading">
@@ -136,14 +143,21 @@
             >
               {{ item.projectName }}
             </el-link>
-            <dict-tag
-              v-if="item.status"
-              type="supply_chain_project_status"
-              :value="item.status"
-            />
-            <span v-else>-</span>
+            <div class="flex shrink-0 items-center gap-8px">
+              <dict-tag
+                v-if="item.status"
+                type="supply_chain_project_status"
+                :value="item.status"
+              />
+              <span v-else>-</span>
+            </div>
           </div>
           <div class="mb-6px text-13px text-gray-500">编号：{{ item.projectCode || '-' }}</div>
+          <div class="mb-6px text-13px">
+            项目类型：{{
+              getDictLabel('supply_chain_project_type', item.projectType) || item.projectType || '-'
+            }}
+          </div>
           <div class="mb-6px text-13px text-gray-500">
             周期：{{ item.startDate || '-' }} ~ {{ item.endDate || '-' }}
           </div>
@@ -156,18 +170,26 @@
               {{ item.projectPriceSkuCount ?? '-' }}
             </span>
           </div>
-          <div class="mb-6px text-13px">关联分销商：{{ item.buyerName || '-' }}</div>
-          <div class="mb-12px text-13px">
-            结算方：{{
-              item.settlementBuyerName ||
-              item.settlementBuyerCode ||
-              getDictLabel('supply_chain_settlement_party_type', item.settlementPartyType) ||
-              '-'
-            }}
-          </div>
-          <div class="flex items-center gap-8px">
-            <el-button link type="primary" @click="openDetail(item.projectCode)">查看详情</el-button>
-            <el-button link type="primary" @click="openForm(item.projectCode)">编辑</el-button>
+          <div class="project-card__footer">
+            <div class="project-card__parties">
+              <div class="project-card__buyer">关联分销商：{{ item.buyerName || '-' }}</div>
+              <div class="project-card__settlement">
+                结算方：{{
+                  item.settlementBuyerName ||
+                  item.settlementBuyerCode ||
+                  getDictLabel('supply_chain_settlement_party_type', item.settlementPartyType) ||
+                  '-'
+                }}
+              </div>
+            </div>
+            <el-button
+              link
+              type="primary"
+              class="project-card__detail"
+              @click="openDetail(item.projectCode)"
+            >
+              查看详情<span aria-hidden="true">→</span>
+            </el-button>
           </div>
         </el-card>
       </el-col>
@@ -339,3 +361,37 @@ onDeactivated(() => {
   formVisible.value = false
 })
 </script>
+
+<style scoped>
+.project-card__footer {
+  display: flex;
+  padding-top: 16px;
+  margin-top: 16px;
+  border-top: 1px solid var(--el-border-color);
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.project-card__parties {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.project-card__buyer {
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.project-card__settlement {
+  padding-left: 2em;
+  margin-top: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.project-card__detail {
+  flex-shrink: 0;
+}
+</style>

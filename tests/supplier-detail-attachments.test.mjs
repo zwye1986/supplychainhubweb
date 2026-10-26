@@ -32,8 +32,8 @@ test('供应商详情图片显示缩略图并支持预览，混合附件只将�
     assert.ok(images.every((image) => image.props.fit === 'contain' && image.props['preview-teleported'] === ''))
     assert.deepEqual(images.slice(2).map((image) => image.props.src), ['/id-front.jpeg', '/id-back.webp', '/qualification.png'])
     const links = view.components('ElLink')
-    assert.ok(links.some((link) => link.props.href === '/license.pdf' && link.text.trim() === '附件2'))
-    assert.ok(links.some((link) => link.props.href === '/qualification.docx' && link.text.trim() === '附件2'))
+    assert.ok(links.some((link) => link.props.href === '/license.pdf' && link.text.trim() === 'license.pdf'))
+    assert.ok(links.some((link) => link.props.href === '/qualification.docx' && link.text.trim() === 'qualification.docx'))
   } finally {
     view.unmount()
   }

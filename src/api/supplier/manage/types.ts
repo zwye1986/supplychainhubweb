@@ -36,7 +36,7 @@ export interface SupplierSaveReqVO {
   licenseFileKeys?: string[]
   qualificationFileKeys?: string[]
   capabilityTags?: string[]
-  /** 期初余额，单位 CNY 分，仅创建可写 */
+  /** 账户余额设置值，单位 CNY 分；新增作为期初余额，编辑可修改当前余额 */
   openingBalanceCents?: number
 }
 
@@ -250,6 +250,10 @@ export interface DraftReqVO {
   minQuantity?: number
   /** 供应商外部商品编码（f1），选合作商品时录入，下单时据此定位履约商品 */
   externalSkuCode: string
+  /** 是否含税 */
+  taxIncluded?: boolean
+  /** 含税时的税率编码 */
+  taxRateCode?: string
 }
 
 /** 履约能力评分保存（接口 FulfillmentScoreSaveReqVO） */
@@ -462,15 +466,19 @@ export interface ChangeStatusReqVO {
 
 /** 供应商分页查询参数（对齐 GET /supply-chain/suppliers） */
 export interface SupplierPageParam {
-  pageNo: number
-  pageSize: number
+  pageNo?: number
+  pageSize?: number
   supplierName?: string
   supplierCode?: string
+  /** 合作状态英文枚举名；多选用重复键 status=ACTIVE&status=SUSPENDED */
   status?: string[]
-  /** 可售品类（后续改为字典值；当前可先用本地选项） */
-  categoryL1Ids?: Array<string | number>
+  /** supply_chain_sellable_category 字典英文值，不是分类 ID；多选用重复键 */
+  sellableCategories?: string[]
+  /** supply_chain_supply_mode 字典英文值；多选用重复键 */
   supplyModes?: string[]
+  /** Asia/Shanghai 本地时间，yyyy-MM-dd HH:mm:ss，原样提交 */
   updatedFrom?: string
+  /** 同 updatedFrom，包含端点，不做 UTC 偏移 */
   updatedTo?: string
   view?: string
 }
