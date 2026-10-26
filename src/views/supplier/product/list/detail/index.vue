@@ -24,10 +24,6 @@
             <dt>品牌：</dt>
             <dd>{{ detail.brandName || '-' }}</dd>
           </div>
-          <div class="info-item">
-            <dt>商品状态：</dt>
-            <dd>{{ getDictLabel('supply_chain_sku_status', detail.status) || '-' }}</dd>
-          </div>
         </dl>
       </section>
 
@@ -69,6 +65,9 @@
           </el-table-column>
           <el-table-column label="SKU名称" prop="skuName" min-width="120" align="center" />
           <el-table-column label="SKU编码" prop="skuCode" min-width="130" align="center" />
+          <el-table-column label="SKU状态" min-width="110" align="center">
+            <template #default="{ row }">{{ skuStatusLabel(row.status == null ? undefined : Number(row.status)) }}</template>
+          </el-table-column>
           <el-table-column label="市场价（元）" min-width="110" align="center">
             <template #default="{ row }">{{ formatCentsYuan(row.marketPrice) }}</template>
           </el-table-column>
@@ -130,7 +129,7 @@
 <script lang="ts" setup>
 import { ProductApi } from '@/api/product'
 import type { SpuDetail, SupplierSimpleInfo } from '@/api/product'
-import { getDictLabel } from '@/utils/dict'
+import { skuStatusLabel } from '@/utils/sku-shelf'
 import { formatCentsYuan } from '@/utils/money'
 import {
   formatSuggestedSalePrice,

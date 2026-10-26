@@ -1,3 +1,5 @@
+import type { PricingPreview } from '@/api/product/types'
+
 /** 联系人 */
 export interface DistributorContactVO {
   id?: number
@@ -507,6 +509,8 @@ export interface BuyerSelectionCatalogSaveRespVO {
   catalogResults?: CatalogRefreshResultVO[]
   /** 后台扫描是否启用；关闭时不承诺自动重试收敛 */
   automaticRecoveryEnabled?: boolean
+  /** 与保存同事务、锁后计算的实际三层定价结果；不替代目录刷新回执 */
+  pricingResults?: PricingPreview[]
 }
 
 /** 单个受理目录的刷新结果 */

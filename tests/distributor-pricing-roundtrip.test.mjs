@@ -48,6 +48,7 @@ async function mount(item) {
         if (readFailure) throw new Error('read failed')
         return { list: [item], total: 1 }
       },
+      post: async () => [{ platformSkuCode: 'SKU_1', status: 'READY', supplyPriceCents: 100, distributionMarginPercent: 20 }],
       put: async (request) => {
         requests.push(copy(request))
         return { saveState: 'COMMITTED', catalogResults: [] }
@@ -425,7 +426,10 @@ test('共享新增选品真实表单与API保留原创建请求映射', async ()
   const requests = []
   const view = mountProductList(
     {
+      get: async () => ({ distributionRule: { mode: 'DIRECT_MARKET_PRICE' }, salesRule: { mode: 'DIRECT_MARKET_PRICE' },
+        serviceFeeRule: { percentage: 100, operator: 'MULTIPLY', operand: 0 }, taxMetadata: { taxIncluded: false } }),
       post: async (request) => {
+        if (request.url.endsWith('/preview')) return [{ platformSkuCode: 'SKU_1', status: 'READY', supplyPriceCents: 100, distributionMarginPercent: 20 }]
         requests.push(copy(request))
         return { saveState: 'COMMITTED', catalogResults: [] }
       }

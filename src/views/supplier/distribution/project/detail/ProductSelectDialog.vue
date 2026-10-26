@@ -10,9 +10,10 @@
       <template #title>
         <div
           >为已勾选的 SKU 配置项目专属价。填入项目价后，该 SKU
-          在此项目中按项目价结算；不填则按基础分销价结算。</div
+          在此项目中按项目价结算；不填则继承分销商分销价，分销商未单独设置时继承商品默认价。</div
         >
-        <div>支持批量调价：按分销价=销售价或公式批量设置项目价。</div>
+        <div>新建商品的默认分销价为销售建议价，已有商品按已保存的定价规则执行。</div>
+        <div>支持批量调价：按市场价或自定义公式批量设置项目专属价。</div>
       </template>
     </el-alert>
 
@@ -181,6 +182,8 @@ import {
 } from '@/views/supplier/distribution/utils/catalogSaveResult'
 import { ProductCategoryApi, type ProductCategoryVO } from '@/api/product'
 import { formatCentsYuan } from '@/utils/money'
+import { confirmPricingRisk, notifySavedPricing } from '@/utils/pricing-risk'
+import { previewProjectSelection } from '@/views/supplier/distribution/utils/selectionPricingPreview'
 import DistributionPriceForm from '@/views/supplier/distribution/distributor/detail/DistributionPriceForm.vue'
 import {
   createEmptyDistPrice,
@@ -478,6 +481,7 @@ const applyBatchPrice = async () => {
 }
 
 const handleSubmit = async () => {
+  if (submitting.value) return
   if (!selectedList.value.length) {
     message.warning('请至少选择一个SKU')
     return
@@ -497,6 +501,7 @@ const handleSubmit = async () => {
     await form.validate()
   }
   submitting.value = true
+  let writeStarted = false
   try {
     const items: ProjectProductItemReqVO[] = selectedList.value.map((item) => {
       const row: ProjectProductItemReqVO = {
@@ -508,13 +513,19 @@ const handleSubmit = async () => {
       return row
     })
     const payload: AddProjectProductsReqVO = { items }
+    const preview = (await Promise.all(items.flatMap((item, index) => item.pricing
+      ? [previewProjectSelection(props.buyerCode || '', selectedList.value[index], item.pricing)] : []))).flat()
+    if (items.some(item => item.pricing) && !await confirmPricingRisk(preview, `项目 ${props.projectCode} 新增关联`)) return
+    writeStarted = true
     const saveResult = await ProjectApi.createProducts(props.projectCode, payload)
     const hint = buildCatalogSaveMessage(saveResult)
     message[hint.type](hint.content)
+    if (saveResult?.saveState === 'COMMITTED') notifySavedPricing(saveResult.pricingResults, '项目关联定价', message)
     dialogVisible.value = false
     emit('success')
   } catch (error) {
-    if (isCatalogSaveUncertainError(error)) {
+    if (!writeStarted) message.error(error instanceof Error ? error.message : '定价试算失败，未提交关联')
+    else if (isCatalogSaveUncertainError(error)) {
       const hint = buildCatalogSaveMessage()
       message[hint.type](hint.content)
     }

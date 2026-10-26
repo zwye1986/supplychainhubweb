@@ -125,6 +125,32 @@ const validTax = (tax: unknown) =>
   tax.taxRateCode.trim().length > 0 &&
   (tax.taxIncluded || tax.taxRateCode === PRICING_TAX_RATE_CODES.NON_TAXABLE)
 
+const FORMULA_BASE_LABELS = {
+  MARKET_PRICE: '市场价',
+  SUGGESTED_SALE_PRICE: '销售建议价',
+  SUPPLY_PRICE: '供应价'
+} as const
+const FORMULA_OPERATOR_SYMBOLS = { ADD: '+', SUBTRACT: '-', MULTIPLY: '×', DIVIDE: '÷' } as const
+
+/**
+ * 当前分销价规则仅解释同一版本的启用覆盖：继承时忽略休眠规则，历史或残缺配置回退服务端说明。
+ * 括号保持先算基数百分比再运算的顺序；加减值为元，乘除值为系数，不参与价格计算或编辑反解析。
+ * 设计：supply-hub/docs/superpowers/specs/2026-10-24-distributor-product-display-design.md#3-分销价公式。
+ */
+export const formatBuyerDistributionRule = (row: BuyerProductListItem): string => {
+  const fallback = row.pricingRule || '-'
+  const config = row.buyerPricingConfig
+  if (row.currentPricingVersionId == null || !config) return fallback
+  if (config.distributionInherited === true) return '继承商品默认'
+  const rule = config.distributionRule
+  if (config.distributionInherited !== false || !rule || !validFormula(rule)) return fallback
+  if (rule.mode === FORMULA_MODES.DIRECT) return '分销价=市场价'
+  const base = FORMULA_BASE_LABELS[rule.base!]
+  const symbol = FORMULA_OPERATOR_SYMBOLS[rule.operator!]
+  const unit = rule.operator === 'ADD' || rule.operator === 'SUBTRACT' ? '元' : ''
+  return `分销价=(${base}×${rule.percentage}%)${symbol}${rule.operand}${unit}`
+}
+
 /**
  * 保存前必须持有完整五组原始配置，未编辑组不可用当前有效配置或空值替换。
  * 继承组原始规则允许未使用的可空字段，但非空对象仍须符合字段类型；覆盖组须完整有效。

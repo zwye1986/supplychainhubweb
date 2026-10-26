@@ -77,6 +77,8 @@ for (const [scope, name, entry, apiMethod] of [
       calls = [],
       events = []
     const api = {
+      previewBuyerProductPricing: async () => [{ platformSkuCode: 'SKU_1', status: 'READY', supplyPriceCents: 100 }],
+      previewProductPricing: async () => [{ platformSkuCode: 'SKU_1', status: 'READY', supplyPriceCents: 100 }],
       [apiMethod]: async () => {
         calls.push(apiMethod)
         throw new Error('timeout')
@@ -101,6 +103,10 @@ for (const [scope, name, entry, apiMethod] of [
             ? { DistributorApi: api, ProjectApi: api }
             : name.endsWith('/catalogSaveResult')
               ? utility.exports
+              : name === '@/utils/pricing-risk'
+                ? { confirmPricingRisk: async () => true, notifySavedPricing: () => {} }
+                : name.endsWith('/selectionPricingPreview')
+                  ? { previewBuyerSelection: async () => [], previewProjectSelection: async () => [] }
               : name.endsWith('/distributionPrice')
                 ? distPrice
                 : name.endsWith('/projectPricing')

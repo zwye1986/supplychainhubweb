@@ -6,8 +6,8 @@ async function mountSelection() {
   const view = mountProductList({
     get: async ({ url }) => url.endsWith('/management-page') ? {
       list: [{ spuCode: 'SPU_001', skus: [
-        { skuCode: 'SKU_001', skuName: '规格一', suggestedSalePrice: 10000 },
-        { skuCode: 'SKU_002', skuName: '规格二', suggestedSalePrice: 20000 }
+        { skuCode: 'SKU_001', skuName: '规格一', status: 0, suggestedSalePrice: 10000 },
+        { skuCode: 'SKU_002', skuName: '规格二', status: 10, suggestedSalePrice: 20000 }
       ] }], total: 1
     } : []
   }, undefined, {

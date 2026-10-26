@@ -208,8 +208,14 @@ export interface OfferListItem {
   taxIncluded?: boolean
   /** 税率编码 */
   taxRateCode?: string
-  /** 生命周期：PUBLISHED已发布，SUSPENDED暂停 */
+  /** 内部商业状态；历史 DRAFT / SUSPENDED 需明确保存后激活，不映射平台销售状态 */
   status?: string
+  /** 平台 SKU 状态：0草稿，10已上架，20已下架 */
+  platformSkuStatus?: number
+  /** 平台 SKU 下架方式 */
+  platformSkuUnshelveMode?: string
+  /** 平台 SKU 下架原因 */
+  platformSkuUnshelveReason?: string
   /** 供应商侧商品编码（f1 身份行 external_sku_code），上架时冻结进版本行 */
   externalSkuCode?: string
   /** 当前已发布履约版本ID；为空表示尚未配置履约 */

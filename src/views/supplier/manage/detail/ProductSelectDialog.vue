@@ -1,6 +1,6 @@
 <template>
   <Dialog v-model="dialogVisible" title="新增供应商品" width="1600px" :scroll="true" max-height="70vh">
-    <el-alert class="mb-12px" type="info" :closable="false" title="从平台标品（SPU→SKU）中选择供货商品。根据供应商的供货配置筛选可售品类、商品类型、商品分类。" />
+    <el-alert class="mb-12px" type="info" :closable="false" title="可选择未归档的草稿、已上架、已下架 SKU。合作报价保存即生效；仅草稿首次补齐合作信息自动上架，已下架 SKU 需手动恢复。" />
 
     <el-row :gutter="16">
       <el-col :span="11">
@@ -205,16 +205,15 @@
 <script lang="ts" setup>
   import {
     ProductApi,
-    ProductManagementSkuItem,
     ProductManagementSpuItem,
     ProductTypeApi,
-    PRODUCT_STATUS,
     type ProductTypeVO
   } from '@/api/product'
   import { SupplierApi, DraftReqVO, OfferFormItem, SupplyScopeView } from '@/api/supplier/manage'
   import { bpToPercent, centsToYuan, formatCentsYuan, percentToBp, yuanToCents } from '@/utils/money'
   import { DICT_TYPE, getDictLabel, getStrDictOptions } from '@/utils/dict'
   import { validateExternalSkuCode } from './utils/fulfillment'
+  import { SKU_STATUS } from '@/utils/sku-shelf'
 
   defineOptions({ name: 'SupplierProductSelectDialog' })
 
@@ -393,7 +392,8 @@
   const flattenProductPage = (spus: ProductManagementSpuItem[]): SelectSkuRow[] => {
     const rows: SelectSkuRow[] = []
     spus.forEach((spu) => {
-      const skus = spu.skus?.length ? spu.skus : ([{}] as ProductManagementSkuItem[])
+      if (Number(spu.status) === SKU_STATUS.ARCHIVED) return
+      const skus = (spu.skus || []).filter(sku => [SKU_STATUS.DRAFT, SKU_STATUS.ACTIVE, SKU_STATUS.INACTIVE].some(status => status === Number(sku.status)))
       skus.forEach((sku, index) => {
         rows.push({
           _rowKey: `${spu.spuCode || ''}-${sku.skuCode || index}`,
@@ -426,7 +426,6 @@
         pageSize: queryParams.pageSize,
         keyword: queryParams.keyword,
         tabCode: queryParams.tabCode === 'ALL' ? undefined : queryParams.tabCode,
-        status: PRODUCT_STATUS.ON_SHELF,
         excludeAddedSupplierOffers: true,
         supplierCode: props.supplierCode
       })
@@ -644,7 +643,7 @@
       await SupplierApi.createOffers(props.supplierCode, {
         items: selectedList.value.map(toDraftReq)
       })
-      message.success('添加成功')
+      message.success('合作报价已保存并生效；已下架 SKU 仍需在商品中心手动上架')
       dialogVisible.value = false
       emit('success')
     } finally {

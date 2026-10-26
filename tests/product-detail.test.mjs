@@ -13,6 +13,7 @@ const createDetail = () => ({
   skus: [{
     skuCode: 'SKU_001_001',
     skuName: '爱奇艺月卡',
+    status: 0,
     picUrl: '/main.png',
     detailPics: ['/detail-1.png', '/detail-2.png'],
     description: '虚拟供货商品',
@@ -52,7 +53,7 @@ test('商品详情显示分区、是否含税和税率的SKU列及分转元金�
       assert.ok(view.text().includes(text), text)
     }
     assert.deepEqual(view.components('ElTableColumn').map((column) => column.props.label), [
-      'SKU主图', 'SKU详情图', '商品描述', 'SKU名称', 'SKU编码', '市场价（元）', '销售建议价（元）', '供应价（元）', '是否含税', '税率', '供应商', '总库存'
+      'SKU主图', 'SKU详情图', '商品描述', 'SKU名称', 'SKU编码', 'SKU状态', '市场价（元）', '销售建议价（元）', '供应价（元）', '是否含税', '税率', '供应商', '总库存'
     ])
     const columns = view.components('ElTableColumn')
     assert.equal(columns.find((column) => column.props.label === '税率').text.trim(), '6%')

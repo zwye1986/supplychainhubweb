@@ -145,11 +145,17 @@
           />
         </template>
       </el-table-column>
-      <el-table-column label="状态" min-width="90" align="center">
+      <el-table-column label="平台商品状态" min-width="190" align="center" :show-overflow-tooltip="false">
         <template #default="{ row }">
-          <el-tag :type="getOfferStatusType(row.status)" size="small">
-            {{ getOfferStatusLabel(row.status) }}
+          <el-tag size="small">
+            {{ skuStatusLabel(row.platformSkuStatus) }}
           </el-tag>
+          <div v-if="row.platformSkuStatus === SKU_STATUS.INACTIVE" class="text-12px text-gray-500">
+            {{ formatSkuUnshelve(row.platformSkuUnshelveMode, row.platformSkuUnshelveReason) }}
+          </div>
+          <div v-if="['DRAFT', 'SUSPENDED'].includes(row.status)" class="text-12px text-orange-500">
+            历史合作未生效，保存合作信息后生效
+          </div>
         </template>
       </el-table-column>
       <el-table-column label="商品履约配置" min-width="130" align="center">
@@ -159,31 +165,9 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="240" align="center" fixed="right">
+      <el-table-column label="操作" width="140" align="center" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openEdit(row)">改价</el-button>
-          <el-button
-            v-if="row.status === 'PUBLISHED'"
-            link
-            type="warning"
-            @click="handleTakeOffShelf(row)"
-            >下架</el-button
-          >
-          <el-tooltip
-            v-if="getOnShelfActionLabel(row.status)"
-            :disabled="row.canPublish !== false"
-            :content="row.publishBlockedReason || '当前不满足发布条件'"
-          >
-            <span>
-              <el-button
-                link
-                type="success"
-                :disabled="row.canPublish === false"
-                @click="handleListOnShelf(row)"
-                >{{ row.status === 'PUBLISHED' ? '发布变更' : '上架' }}</el-button
-              >
-            </span>
-          </el-tooltip>
           <el-button link type="danger" @click="handleDelete(row.offerNo)">移除</el-button>
         </template>
       </el-table-column>
@@ -199,7 +183,8 @@
 
     <Dialog v-model="priceVisible" title="改价" width="560px">
       <el-alert class="mb-12px" type="info" :closable="false">
-        仅保存待发布变更；已有生效版本继续用于定价和履约，发布变更后新价格生效。
+        合作报价保存即生效；历史未生效合作通过本次保存激活。技术配置不阻止商业保存。
+        已下架 SKU 不会因改价或新增合作自动恢复，需在商品中心手动上架。
       </el-alert>
       <el-form label-width="120px">
         <el-form-item label="商品名称">{{ priceRow?.platformSpuName || '-' }}</el-form-item>
@@ -335,6 +320,7 @@
 <script lang="ts" setup>
 import { SupplierApi, DraftReqVO, OfferListItem, SupplyScopeView } from '@/api/supplier/manage'
 import { ProductTypeApi } from '@/api/product'
+import { skuStatusLabel, formatSkuUnshelve, SKU_STATUS } from '@/utils/sku-shelf'
 import {
   bpToPercent,
   centsToYuan,
@@ -348,9 +334,6 @@ import ProductSelectDialog from './ProductSelectDialog.vue'
 import {
   getFulfillmentStatusLabel,
   getFulfillmentStatusType,
-  getOfferStatusLabel,
-  getOfferStatusType,
-  getOnShelfActionLabel,
   validateExternalSkuCode
 } from './utils/fulfillment'
 
@@ -749,7 +732,10 @@ const submitPrice = async () => {
   priceSubmitting.value = true
   try {
     await SupplierApi.updateOffer(props.supplierCode, priceForm.offerNo, payload)
-    message.success('待发布变更已保存')
+    message.success('合作报价已保存并已生效')
+    if (priceRow.value?.platformSkuStatus === SKU_STATUS.INACTIVE) {
+      message.warning('合作报价已生效，平台商品仍为已下架，需手动上架')
+    }
     priceVisible.value = false
     await getList()
   } finally {
@@ -763,38 +749,6 @@ const handleDelete = async (offerNo?: string) => {
     await message.delConfirm('确认移除该合作商品吗？')
     await SupplierApi.deleteOffer(props.supplierCode, offerNo)
     message.success('移除成功')
-    await getList()
-  } catch {}
-}
-
-/**
- * Offer上下架独立于平台商品，已上架行保留下架与发布变更两种操作。
- * 后端请求错误沿用axios统一提示，组件不重复toast。
- * 设计见 docs/superpowers/specs/2026-10-11-supplier-offer-lifecycle-design.md#33-闭环三连接器切换后保留发布变更操作。
- */
-const handleTakeOffShelf = async (row: OfferListItem) => {
-  if (!row.offerNo || row.status !== 'PUBLISHED') return
-  try {
-    await message.confirm(
-      `确认下架「${row.platformSkuName || row.platformSkuCode}」？下架后停止用于新交易。`
-    )
-    await SupplierApi.patchOffer(props.supplierCode, row.offerNo, {
-      status: 'SUSPENDED'
-    })
-    message.success('下架成功')
-    await getList()
-  } catch {}
-}
-
-const handleListOnShelf = async (row: OfferListItem) => {
-  if (!row.offerNo || !getOnShelfActionLabel(row.status) || row.canPublish === false) return
-  const label = row.status === 'PUBLISHED' ? '发布变更' : '上架'
-  try {
-    await message.confirm(
-      `确认${label}「${row.platformSkuName || row.platformSkuCode}」？将发布为可履约供给版本。`
-    )
-    await SupplierApi.listOfferOnShelf(props.supplierCode, row.offerNo)
-    message.success(`${label}成功`)
     await getList()
   } catch {}
 }

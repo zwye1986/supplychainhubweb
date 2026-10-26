@@ -12,11 +12,13 @@ const detail = (taxIncluded, taxRateCode) => ({
   hideRule: { distributionThresholdPercent: 0, salesThresholdPercent: 0 },
   taxMetadata: { taxIncluded, taxRateCode }
 })
+const readyPreview = async () => [{ platformSkuCode: 'SKU_1', status: 'READY', supplyPriceCents: 100, distributionMarginPercent: 20 }]
 
 for (const codes of [['SKU_1'], ['SKU_1', 'SKU_2']]) {
   test(`不含税${codes.length === 1 ? '单条' : '批量'}保存始终输出 NON_TAXABLE`, async () => {
     const writes = []
     const view = mountProductList({ get: async () => detail(false, 'NON_TAXABLE'),
+      post: readyPreview,
       put: async request => { writes.push(request); return true } }, undefined,
     { pricing: true, entryFile: 'views/supplier/product/list/components/PriceDialog.vue' })
     try {
@@ -37,6 +39,7 @@ for (const codes of [['SKU_1'], ['SKU_1', 'SKU_2']]) {
 test('含税税率原样提交，切换不含税后丢弃旧税率并发送 NON_TAXABLE', async () => {
   const writes = []
   const view = mountProductList({ get: async () => detail(true, 'RATE_6'),
+    post: readyPreview,
     put: async request => { writes.push(request); return true } }, undefined,
   { pricing: true, entryFile: 'views/supplier/product/list/components/PriceDialog.vue' })
   try {
@@ -69,7 +72,7 @@ test('表单含税缺编码拒绝，不含税无需手选税率但输出完整�
   } finally { view.unmount() }
 })
 
-for (const [spuStatus, skuStatus] of [[0, 10], [20, 10], [90, 10], [10, 0], [10, 20], [10, 90], [undefined, 10]]) {
+for (const [spuStatus, skuStatus] of [[90, 10], [10, 0], [10, 20], [10, 90], [undefined, 10]]) {
   test(`SPU=${spuStatus} SKU=${skuStatus} 的人工定价入口在打开弹窗前拒绝`, async () => {
     const view = mountProductList({ get: async () => [] })
     try {
@@ -83,14 +86,14 @@ for (const [spuStatus, skuStatus] of [[0, 10], [20, 10], [90, 10], [10, 0], [10,
   })
 }
 
-test('混合批次整体拒绝且不静默过滤；两层启用后整批原样打开', async () => {
+test('混合批次整体拒绝且不静默过滤；SKU启用后按真实选中范围打开', async () => {
   const view = mountProductList({ get: async () => [] })
   try {
     await flushProductList()
     view.state.list = [{ spuCode: 'SPU_1', status: 10, skus: [
       { skuCode: 'SKU_1', status: 10 }, { skuCode: 'SKU_2', status: 0 }
     ] }]
-    view.state.handleSelectionChange([{ spuCode: 'SPU_1' }])
+    view.state.handleSelectionChange([{ spuCode: 'SPU_1', skuCode: 'SKU_1' }, { spuCode: 'SPU_1', skuCode: 'SKU_2' }])
     await flushProductList()
     view.state.openPriceDialog()
     assert.equal(view.priceOpens.length, 0)
@@ -98,5 +101,16 @@ test('混合批次整体拒绝且不静默过滤；两层启用后整批原样�
     await flushProductList()
     view.state.openPriceDialog()
     assert.deepEqual(view.priceOpens, [[['SKU_1', 'SKU_2'], true]])
+  } finally { view.unmount() }
+})
+
+for (const status of [0, 20]) test(`父SPU状态${status}不阻止已上架SKU定价`, async () => {
+  const view = mountProductList({ get: async () => [] })
+  try {
+    await flushProductList()
+    view.state.list = [{ spuCode: 'SPU', status, skus: [{ skuCode: 'SKU', status: 10 }] }]
+    await flushProductList()
+    view.state.openSkuPriceDialog('SKU')
+    assert.deepEqual(view.priceOpens, [[['SKU'], false]])
   } finally { view.unmount() }
 })

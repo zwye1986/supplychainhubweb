@@ -143,7 +143,7 @@ async function mountSelection(suggestedSalePrice) {
     spuCode: 'SPU_011',
     spuName: '卡券测试',
     skus: [
-      { skuCode: 'SKU_011_001', skuName: '优惠卡券测试', marketPrice: 10000, suggestedSalePrice }
+      { skuCode: 'SKU_011_001', skuName: '优惠卡券测试', status: 0, marketPrice: 10000, suggestedSalePrice }
     ]
   }
   const view = mountProductList(

@@ -210,6 +210,8 @@ import {
   isCatalogSaveUncertainError
 } from '@/views/supplier/distribution/utils/catalogSaveResult'
 import { formatCentsYuan } from '@/utils/money'
+import { confirmPricingRisk, notifySavedPricing } from '@/utils/pricing-risk'
+import { previewBuyerSelection } from '@/views/supplier/distribution/utils/selectionPricingPreview'
 import DistributionPriceForm from './DistributionPriceForm.vue'
 import type { DistPriceFormData } from './distributionPrice'
 
@@ -605,6 +607,7 @@ const applyBatchPrice = async () => {
 }
 
 const handleSubmit = async () => {
+  if (submitting.value) return
   if (!selectedList.value.length) {
     message.warning('请至少选择一个SKU')
     return
@@ -623,6 +626,7 @@ const handleSubmit = async () => {
     await form.validate()
   }
   submitting.value = true
+  let writeStarted = false
   try {
     const createPayload: AddBuyerProductsReqVO = {
       items: selectedList.value.map((item) => ({
@@ -630,13 +634,18 @@ const handleSubmit = async () => {
         pricing: buildCreatePricing(item.price)
       }))
     }
+    const preview = (await Promise.all(createPayload.items.map(item => previewBuyerSelection(item.platformSkuCode, item.pricing!)))).flat()
+    if (!await confirmPricingRisk(preview, `分销商 ${props.buyerCode} 新增关联及实际继承的下游项目`)) return
+    writeStarted = true
     const saveResult = await DistributorApi.createBuyerProducts(props.buyerCode, createPayload)
     const hint = buildCatalogSaveMessage(saveResult)
     message[hint.type](hint.content)
+    if (saveResult?.saveState === 'COMMITTED') notifySavedPricing(saveResult.pricingResults, '分销商关联定价', message)
     dialogVisible.value = false
     emit('success')
   } catch (error) {
-    if (isCatalogSaveUncertainError(error)) {
+    if (!writeStarted) message.error(error instanceof Error ? error.message : '定价试算失败，未提交关联')
+    else if (isCatalogSaveUncertainError(error)) {
       const hint = buildCatalogSaveMessage()
       message[hint.type](hint.content)
     }

@@ -31,10 +31,8 @@
           </el-form-item>
         </el-col>
         <el-col :span="12">
-          <el-form-item label="商品状态">
-            <el-select v-model="formData.status" clearable placeholder="请选择">
-              <el-option v-for="dict in getStrDictOptions('supply_chain_sku_status')" :key="dict.value" :label="dict.label" :value="dict.value" />
-            </el-select>
+          <el-form-item label="销售状态说明">
+            <span>状态按 SKU 管理；新增为草稿，合作信息补齐后首次自动上架，编辑资料不改变状态。</span>
           </el-form-item>
         </el-col>
         <el-col :span="12">
@@ -87,6 +85,9 @@
           <template #default="{ row }">
             <el-input v-model="row.skuCode" :disabled="row.readonlyCode" maxlength="11" :placeholder="skuCodeHint" />
           </template>
+        </el-table-column>
+        <el-table-column label="SKU状态（只读）" min-width="100">
+          <template #default="{ row }">{{ skuStatusLabel(row.persisted ? row.status : SKU_STATUS.DRAFT) }}</template>
         </el-table-column>
         <el-table-column label="市场价（元）" min-width="140" align="right">
           <template #default="{ row }">
@@ -166,7 +167,13 @@
         </el-table-column>
         <el-table-column label="操作" width="80" fixed="right" align="center">
           <template #default="{ $index }">
-            <el-button link type="danger" :disabled="formData.skus.length <= 1" @click="removeSku($index)">
+            <el-button
+              link
+              type="danger"
+              :disabled="formData.skus.length <= 1 || skuDeleteBusy || formLoading"
+              :loading="skuDeleteIndex === $index"
+              @click="removeSku($index)"
+            >
               删除
             </el-button>
           </template>
@@ -200,7 +207,7 @@
     </el-form>
     <template #footer>
       <el-button @click="dialogVisible = false">取消</el-button>
-      <el-button type="primary" :loading="formLoading" @click="submitForm">保存</el-button>
+      <el-button type="primary" :loading="formLoading" :disabled="skuDeleteBusy" @click="submitForm">保存</el-button>
     </template>
   </el-dialog>
 
@@ -246,6 +253,7 @@
     SuggestedSalePriceView
   } from '@/api/product'
   import { getDictLabel, getStrDictOptions } from '@/utils/dict'
+  import { skuStatusLabel, SKU_STATUS } from '@/utils/sku-shelf'
   import { centsToYuan, yuanToCents, formatCentsYuan } from '@/utils/money'
   import { formatSuggestedSalePrice, formatSuggestedSalePriceHistory } from '../utils/suggested-sale-price'
 
@@ -271,6 +279,8 @@
   )
   interface SkuFormItem {
     skuCode?: string
+    /** 是否已持久化；只有已保存 SKU 才能调用专用删除接口。 */
+    persisted?: boolean
     readonlyCode?: boolean
     status?: number
     skuName: string
@@ -323,6 +333,8 @@
   const detailPicsEditingSku = ref<SkuFormItem | null>(null)
   const detailPicsDraft = ref<string[]>([])
   const detailPicsUploading = ref(false)
+  const skuDeleteBusy = ref(false)
+  const skuDeleteIndex = ref<number | null>(null)
   const detailPicsDialogTitle = computed(() =>
     detailPicsEditingSku.value?.skuName
       ? `SKU详情图 · ${detailPicsEditingSku.value.skuName}`
@@ -513,15 +525,45 @@
   const addSku = () => {
     formData.skus.push(createSku())
   }
-  const removeSku = (index: number) => formData.skus.splice(index, 1)
+  /**
+   * 已保存 SKU 立即调用后端逻辑删除，引用冲突时保留当前行并沿用 Axios 业务提示；
+   * 新增行尚无服务端身份，只移除本地数据。删除开始时冻结并发操作，避免重复提交。
+   * 设计见 supply-hub docs/superpowers/specs/2026-10-24-product-sku-delete-frontend-design.md。
+   */
+  const removeSku = async (index: number) => {
+    if (skuDeleteBusy.value || formLoading.value || formData.skus.length <= 1) return
+    const sku = formData.skus[index]
+    if (!sku) return
+    if (!sku.persisted || !sku.skuCode) {
+      formData.skus.splice(index, 1)
+      return
+    }
+    skuDeleteBusy.value = true
+    skuDeleteIndex.value = index
+    try {
+      await message.confirm(
+        `确认删除 SKU「${sku.skuName || sku.skuCode}」（${sku.skuCode}）？删除后不可恢复。`
+      )
+      await ProductApi.deleteSku(sku.skuCode)
+      const currentIndex = formData.skus.indexOf(sku)
+      if (currentIndex >= 0) formData.skus.splice(currentIndex, 1)
+      message.success('SKU 删除成功')
+    } catch {
+      // 业务拒绝的详细关联信息由 Axios 统一通知；取消确认同样不修改表单。
+    } finally {
+      skuDeleteBusy.value = false
+      skuDeleteIndex.value = null
+    }
+  }
 
   /**
-   * 已有规格保留独立状态，不能被父商品状态覆盖；新增规格省略状态交由后台继承。
-   * 设计见后端 docs/superpowers/specs/2026-10-11-platform-product-batch-shelf-sync-design.md#5-结果与页面交互。
+   * 状态仅作只读回显，资料保存不提交任何上下架意图；新增 SKU 永远从草稿开始。
+   * 设计见后端 docs/superpowers/specs/2026-10-24-sku-shelf-and-commercial-offer-design.md#31-sku-是唯一平台上下架状态。
    */
   const mapSkuToForm = (sku: SkuDetail): SkuFormItem => ({
     ...createSku(),
     skuCode: sku.skuCode,
+    persisted: true,
     readonlyCode: true,
     status: sku.status == null || sku.status === '' ? undefined : Number(sku.status),
     skuName: sku.skuName,
@@ -556,7 +598,6 @@
     const rule = sku.suggestedSalePriceRule
     return {
       skuCode: sku.skuCode,
-      ...(sku.readonlyCode && sku.status != null ? { status: sku.status } : {}),
       skuName: sku.skuName,
       picUrl: sku.picUrl,
       detailPics: sku.detailPics,
@@ -606,6 +647,7 @@
   }
 
   const submitForm = async () => {
+    if (skuDeleteBusy.value) return
     await formRef.value?.validate()
     const invalidBaseIndex = formData.skus.findIndex((sku) =>
       sku.suggestedSalePriceRule.mode === PRICE_RULE_MODE.CUSTOM &&
@@ -620,14 +662,11 @@
     try {
       const payload = {
         ...formData,
-        status:
-          formData.status != null && formData.status !== '' && /^\d+$/.test(formData.status)
-            ? Number(formData.status)
-            : formData.status,
         userLimitEnabled: !!formData.userLimitEnabled,
         phoneBindLimitEnabled: isCardFulfillment.value ? false : !!formData.phoneBindLimitEnabled,
         skus: formData.skus.map(toSkuSaveItem)
       } as SpuSaveReqVO
+      delete payload.status
       delete (payload as SpuSaveReqVO & { codeScopeNo?: number }).codeScopeNo
       if (!payload.userLimitEnabled) {
         delete payload.userLimitPeriod

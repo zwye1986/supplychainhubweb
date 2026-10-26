@@ -40,7 +40,7 @@ test('新增供应商品不展示商品分类查询项，打开、切换类型�
       assert.equal(Object.hasOwn(params, 'categoryId'), false)
       assert.equal(params.supplierCode, 'SUP_001')
       assert.equal(params.excludeAddedSupplierOffers, true)
-      assert.equal(params.status, 10)
+      assert.equal(Object.hasOwn(params, 'status'), false, '供应商选品不能排除草稿和已下架 SKU')
     }
     assert.equal(Object.hasOwn(view.state.queryParams, 'categoryId'), false)
   } finally {

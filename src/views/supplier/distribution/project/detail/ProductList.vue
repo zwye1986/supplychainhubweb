@@ -156,6 +156,7 @@ import {
 } from '@/views/supplier/distribution/utils/catalogSaveResult'
 import { DICT_TYPE, getDictLabel } from '@/utils/dict'
 import { formatCentsYuan } from '@/utils/money'
+import { confirmPricingRisk, notifySavedPricing } from '@/utils/pricing-risk'
 import ProductSelectDialog from './ProductSelectDialog.vue'
 import ProjectPricingForm from './ProjectPricingForm.vue'
 import {
@@ -372,6 +373,7 @@ const openAdjust = (row: ProjectListingListItem) => {
 }
 
 const submitAdjust = async () => {
+  if (adjustSaving.value) return
   const listingCode = adjustRow.value?.listingCode
   if (!props.projectCode || !listingCode) {
     message.error('缺少项目商品编号，无法改价')
@@ -384,16 +386,23 @@ const submitAdjust = async () => {
   const payload = buildProjectProductPricing(listingCode, adjustPrice.value)
   adjustSaving.value = true
   let saveResponded = false
+  let writeStarted = false
   try {
+    const preview = await ProjectApi.previewProductPricing(props.projectCode, payload)
+    if (!await confirmPricingRisk(preview, `项目 ${props.projectCode}`)) return
+    writeStarted = true
     const saveResult = await ProjectApi.saveProductPricing(props.projectCode, payload)
     saveResponded = true
     const hint = buildCatalogSaveMessage(saveResult)
-    message[hint.type](configured ? hint.content : '未配置项目专属价，将按分销商分销价结算')
+    message[hint.type](hint.content)
+    if (!configured && saveResult?.saveState === 'COMMITTED') message.success('未配置项目专属价，将按分销商分销价结算')
+    if (saveResult?.saveState === 'COMMITTED') notifySavedPricing(saveResult.pricingResults, '项目定价', message)
     adjustVisible.value = false
     await handleProductChange()
   } catch (error) {
     if (saveResponded) throw error
-    if (isCatalogSaveUncertainError(error)) {
+    if (!writeStarted) message.error(error instanceof Error ? error.message : '定价试算失败，未提交保存')
+    else if (isCatalogSaveUncertainError(error)) {
       const hint = buildCatalogSaveMessage()
       message[hint.type](hint.content)
     }

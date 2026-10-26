@@ -203,7 +203,22 @@ export interface PlatformPricingDetail {
   publishedAt?: string
 }
 
-/** SPU 状态：0草稿，10已上架/启用，20已下架/停用 */
+/** 真实三层试算及锁后保存结果；与 GenericBatchPricingService.PricingPreview 同形。 */
+export interface PricingPreview {
+  scopeItemCode: string
+  platformSkuCode: string
+  marketPriceCents: number
+  suggestedSalePriceCents?: number | null
+  supplyPriceCents?: number | null
+  distributionPriceCents?: number | null
+  salesPriceCents?: number | null
+  distributionMarginPercent?: number | null
+  effectiveHideThresholdPercent?: number | null
+  status: PlatformPricingStatus
+  unavailableReason?: string | null
+}
+
+/** SKU 销售状态：0草稿，10已上架，20已下架；SPU 仅保留归档保护。 */
 export const PRODUCT_STATUS = {
   DRAFT: 0,
   ON_SHELF: 10,
@@ -233,6 +248,10 @@ export interface ProductManagementSkuItem extends SuggestedSalePriceView {
   fulfillmentType?: string
   fulfillmentTypeDisplay?: string
   status?: number | string
+  /** SKU 下架方式：MANUAL_UNSHELVE / SYSTEM_UNSHELVE */
+  unshelveMode?: string | null
+  /** SKU 下架原因 */
+  unshelveReason?: string | null
 }
 
 /** 管理端列表 SPU 聚合项 */

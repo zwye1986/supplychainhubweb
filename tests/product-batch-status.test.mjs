@@ -29,13 +29,13 @@ function boundary(reply) {
   }
 }
 const codes = count => Array.from({ length: count }, (_, i) => `SPU_${i + 1}`)
-const synced = (succeeded, failed = []) => ({ syncSkuOnShelf: true, succeeded, failed: failed.map(item => ({ ...item, failedEntityType: 'SPU', failedEntityCode: item.code })), groups: [...succeeded.map(spuCode => ({ spuCode, skuCodes: [`SKU_${spuCode}`], succeeded: true })), ...failed.map(item => ({ spuCode: item.code, skuCodes: [], succeeded: false, failedEntityType: 'SPU', failedEntityCode: item.code }))] })
-const failure = (code, errorMessage = '商品类型未启用') => ({ entityType: 'SPU', code, errorCode: 1050001082, errorMessage })
+const synced = (succeeded, failed = []) => ({ succeeded, failed })
+const failure = (code, errorMessage = '商品类型未启用') => ({ entityType: 'SKU', code, errorCode: 1050001082, errorMessage })
 async function mount(reply, selection = ['SPU_1'], confirm) {
   const http = boundary(reply)
   const view = mountProductList(http, confirm)
   await flushProductList()
-  view.state.handleSelectionChange(selection.map(spuCode => ({ spuCode, skuCode: `SKU_${spuCode}` })))
+  view.state.handleSelectionChange(selection.map(skuCode => ({ spuCode: 'SPU_SHARED', skuCode, status: 20 })))
   await flushProductList()
   return { http, view }
 }
@@ -87,7 +87,7 @@ test('确认在途两按钮禁用并加载，重复点击只确认一次且冻�
     assert.deepEqual(disabled, [true, true])
     assert.deepEqual(loading, [true, true])
     assertSingleWrite(http)
-    assert.deepEqual(http.writes[0].data, { spuCodes: ['SPU_1'], skuCodes: [], targetStatus: 10, unshelveMode: undefined, syncSkuOnShelf: true })
+    assert.deepEqual(http.writes[0].data, { spuCodes: [], skuCodes: ['SPU_1'], targetStatus: 10, unshelveMode: undefined })
     assert.equal(view.state.batchStatusBusy, false)
   } finally { view.unmount() }
 })
@@ -129,7 +129,7 @@ test('读刷新在途两按钮禁用并加载，重复点击不再确认或写�
     assert.deepEqual(view.buttons().map(item => item.props.loading), [false, false])
   } finally { view.unmount() }
 })
-test('201 个 SPU 在确认和请求之前拒绝', async () => {
+test('201 个 SKU 在确认和请求之前拒绝', async () => {
   const { http, view } = await mount({ succeeded: codes(201), failed: [] }, codes(201))
   try {
     await view.state.handleBatchStatus(20)
@@ -182,13 +182,13 @@ test('空选不开确认或写请求', async () => {
     assert.ok(view.messages.some(item => item.type === 'warning' && item.text.includes('请选择')))
   } finally { view.unmount() }
 })
-test('200 项合法边界且同 SPU 多个 SKU 行只写一次 SPU', async () => {
+test('200 项合法边界且重复 SKU 行去重，但同 SPU 不扩大操作', async () => {
   const requested = codes(200)
   const { http, view } = await mount({ succeeded: requested, failed: [] }, [...requested, 'SPU_1'])
   try {
     await view.state.handleBatchStatus(20)
-    assertSingleWrite(http); assert.equal(http.writes[0].data.spuCodes.length, 200)
-    assert.deepEqual(http.writes[0].data.skuCodes, [])
+    assertSingleWrite(http); assert.equal(http.writes[0].data.skuCodes.length, 200)
+    assert.deepEqual(http.writes[0].data.spuCodes, [])
     assert.ok(view.messages.some(item => item.type === 'success' && item.text.includes('200')))
   } finally { view.unmount() }
 })
@@ -203,7 +203,7 @@ for (const [name, reply, type, succeeded, failed] of [
       await view.state.handleBatchStatus(10); await flushProductList()
       assertSingleWrite(http); assertRefreshed(http)
       assert.ok(view.messages.some(item => item.type === type))
-      assert.ok(view.text().includes(`成功 ${succeeded} 个商品组`)); assert.ok(view.text().includes(`失败 ${failed} 个商品组`))
+      assert.ok(view.text().includes(`成功 ${succeeded} 项`)); assert.ok(view.text().includes(`失败 ${failed} 项`))
       for (const item of reply.failed) assert.ok(view.text().includes(`${item.code}：${item.errorMessage}`))
       assert.equal(view.state.batchStatusBusy, false)
     } finally { view.unmount() }
@@ -219,7 +219,7 @@ for (const [name, reply] of [
   ['重复失败编码', { succeeded: [], failed: [failure('SPU_1'), failure('SPU_1')] }],
   ['成功失败交叉重复', { succeeded: ['SPU_1'], failed: [failure('SPU_1')] }],
   ['缺项', { succeeded: ['SPU_1'], failed: [] }],
-  ['失败实体SKU', { succeeded: ['SPU_1'], failed: [{ ...failure('SPU_2'), entityType: 'SKU' }] }],
+  ['失败实体SPU', { succeeded: ['SPU_1'], failed: [{ ...failure('SPU_2'), entityType: 'SPU' }] }],
   ['失败项为空', { succeeded: ['SPU_1'], failed: [null] }],
   ['失败编码非字符串', { succeeded: ['SPU_1'], failed: [failure(2)] }],
   ['错误码字符串', { succeeded: ['SPU_1'], failed: [{ ...failure('SPU_2'), errorCode: '1050001082' }] }],

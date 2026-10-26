@@ -1,6 +1,6 @@
 import type { ProductBatchStatusResultVO } from '@/api/product'
 
-/** 商品列表仅批量操作 SPU；与后端批量状态接口总项数上限一致。 */
+/** 商品列表按所选 SKU 批量操作；与后端批量状态接口总项数上限一致。 */
 export const MAX_BATCH_STATUS_COUNT = 200
 const BATCH_STATUS_ENTITY_TYPE = 'SPU'
 
@@ -11,7 +11,8 @@ const BATCH_STATUS_ENTITY_TYPE = 'SPU'
  */
 export function isSpuBatchStatusResult(
   value: unknown,
-  requestedCodes: readonly string[]
+  requestedCodes: readonly string[],
+  entityType: 'SPU' | 'SKU' = BATCH_STATUS_ENTITY_TYPE
 ): value is ProductBatchStatusResultVO {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const result = value as Record<string, unknown>
@@ -29,13 +30,18 @@ export function isSpuBatchStatusResult(
   for (const item of result.failed) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return false
     if (
-      item.entityType !== BATCH_STATUS_ENTITY_TYPE ||
+      item.entityType !== entityType ||
       !Number.isInteger(item.errorCode) ||
       typeof item.errorMessage !== 'string' ||
       !includeCode(item.code)
     ) return false
   }
   return seen.size === requested.size
+}
+
+/** SKU 批次不扩展 SPU，不接受旧同步组回执；设计见新 SKU 状态设计 §4.4。 */
+export function isSkuBatchStatusResult(value: unknown, requestedCodes: readonly string[]): value is ProductBatchStatusResultVO {
+  return isSpuBatchStatusResult(value, requestedCodes, 'SKU') && value.syncSkuOnShelf !== true
 }
 
 /**

@@ -1,4 +1,5 @@
 import request from '@/config/axios'
+import type { PricingPreview } from './types'
 
 export type {
   BrandPageParam,
@@ -231,7 +232,6 @@ export const toSpuSaveReq = (detail: SpuDetail): SpuSaveReqVO => ({
   productClassification: detail.productClassification || '',
   fulfillmentType: detail.fulfillmentType || '',
   deliveryType: detail.deliveryType,
-  status: detail.status,
   skus: (detail.skus || []).map((sku) => ({
     skuCode: sku.skuCode,
     skuName: sku.skuName,
@@ -271,6 +271,15 @@ export const ProductApi = {
   deleteProduct: async (spuCode: string) => {
     return await request.delete({ url: `/supply-chain/products/spus/${spuCode}` })
   },
+  /**
+   * 逻辑删除单个 SKU；后端校验供应商、分销商及项目引用并返回可定位的业务提示。
+   * 设计见 supply-hub docs/superpowers/specs/2026-10-24-product-sku-delete-frontend-design.md。
+   */
+  deleteSku: async (skuCode: string) => {
+    return await request.delete({
+      url: `/supply-chain/products/skus/${encodeURIComponent(skuCode)}`
+    })
+  },
   changeProductStatus: async (spuCode: string, targetStatus: number) => {
     return await request.put({
       url: `/supply-chain/products/spus/${spuCode}/status`,
@@ -278,8 +287,8 @@ export const ProductApi = {
     })
   },
   /**
-   * 行内操作仅改变目标 SKU，所属 SPU 独立状态仍参与有效上架判断。
-   * 设计见后端 docs/superpowers/specs/2026-10-11-platform-product-batch-shelf-sync-design.md#2-推荐业务语义与边界。
+   * 行内操作仅改变目标 SKU；SPU 只保留归档保护。
+   * 设计见后端 docs/superpowers/specs/2026-10-24-sku-shelf-and-commercial-offer-design.md#42-手动上下架。
    */
   changeSkuStatus: async (skuCode: string, targetStatus: number) => {
     return await request.put({
@@ -307,8 +316,12 @@ export const ProductApi = {
     })
   },
   /** 批量保存商品 SKU 默认定价，单事务全量成功或回滚 */
-  batchSkuPricing: async (data: PlatformSkuBatchPricingReqVO) => {
+  batchSkuPricing: async (data: PlatformSkuBatchPricingReqVO): Promise<PricingPreview[]> => {
     return await request.put({ url: '/supply-chain/products/skus/pricing', data })
+  },
+  /** 真实试算；响应不代表已保存，保存仍在锁后重新计算。 */
+  previewSkuPricing: async (data: PlatformSkuBatchPricingReqVO): Promise<PricingPreview[]> => {
+    return await request.post({ url: '/supply-chain/products/skus/pricing/preview', data })
   },
   /** 查询商品 SKU 当前完整默认定价；未定价返回 UNPRICED */
   getSkuPricing: async (skuCode: string): Promise<PlatformPricingDetail> => {

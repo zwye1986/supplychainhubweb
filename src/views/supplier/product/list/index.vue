@@ -65,7 +65,7 @@
       <el-button
         type="success"
         plain
-        :disabled="batchStatusBusy || !selectedCodes.length"
+        :disabled="batchStatusBusy || !selectedSkuCodes.length"
         :loading="batchStatusBusy"
         @click="handleBatchStatus(PRODUCT_STATUS.ON_SHELF)"
       >
@@ -74,7 +74,7 @@
       <el-button
         type="warning"
         plain
-        :disabled="batchStatusBusy || !selectedCodes.length"
+        :disabled="batchStatusBusy || !selectedSkuCodes.length"
         :loading="batchStatusBusy"
         @click="handleBatchStatus(PRODUCT_STATUS.OFF_SHELF)"
       >
@@ -125,19 +125,6 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="商品状态" min-width="90">
-        <template #default="{ row }">
-          <el-tag size="small">
-            SPU：{{ getDictLabel('supply_chain_sku_status', row.spuStatus) || '-' }}
-          </el-tag>
-          <el-tag size="small">
-            SKU：{{ getDictLabel('supply_chain_sku_status', row.status) || '-' }}
-          </el-tag>
-          <el-tag v-if="row.spuStatus !== PRODUCT_STATUS.ON_SHELF" size="small" type="warning">
-            父商品未上架，规格有效上架受阻
-          </el-tag>
-        </template>
-      </el-table-column>
       <el-table-column label="商品类型" min-width="110">
         <template #default="{ row }">
           <ProductType :model-value="row.productType" :multiple="false" text />
@@ -174,16 +161,23 @@
         <template #default="{ row }">{{ formatSuppliers(row.suppliers) }}</template>
       </el-table-column>
 
-      <!-- <el-table-column label="下架方式" min-width="100">
+      <el-table-column label="更新时间" prop="updatedAt" min-width="200">
+        <template #default="{ row }">{{ formatDate(row.updatedAt, 'YYYY-MM-DD HH:mm:ss.SSS') || '—' }}</template>
+      </el-table-column>
+      <el-table-column label="SKU状态" fixed="right" min-width="90">
         <template #default="{ row }">
-          <el-tag v-if="row.status === PRODUCT_STATUS.OFF_SHELF" size="small" type="warning">
-            {{ row.unshelveModeDisplay || getDictLabel('supply_chain_unshelve_mode', row.unshelveMode) || '-' }}
+          <el-tag size="small">
+            {{ skuStatusLabel(row.status) }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="下架方式/原因" fixed="right" min-width="160">
+        <template #default="{ row }">
+          <el-tag v-if="row.status === PRODUCT_STATUS.OFF_SHELF" size="small" type="warning" class="!h-auto whitespace-normal break-words">
+            {{ formatSkuUnshelve(row.unshelveMode, row.unshelveReason) }}
           </el-tag>
           <span v-else>—</span>
         </template>
-      </el-table-column> -->
-      <el-table-column label="更新时间" prop="updatedAt" min-width="200">
-        <template #default="{ row }">{{ formatDate(row.updatedAt, 'YYYY-MM-DD HH:mm:ss.SSS') || '—' }}</template>
       </el-table-column>
       <el-table-column label="操作" fixed="right" width="300">
         <template #default="{ row }">
@@ -195,7 +189,7 @@
           <el-button v-if="row.status === PRODUCT_STATUS.DRAFT" link type="danger" @click="handleDelete(row)">
             删除
           </el-button>
-          <el-button v-if="row.skuCode && [PRODUCT_STATUS.DRAFT, PRODUCT_STATUS.OFF_SHELF].includes(row.status)" link type="success" @click="handleStatus(row, PRODUCT_STATUS.ON_SHELF)">
+          <el-button v-if="row.skuCode && row.status === PRODUCT_STATUS.OFF_SHELF" link type="success" @click="handleStatus(row, PRODUCT_STATUS.ON_SHELF)">
             上架
           </el-button>
           <el-button v-if="row.skuCode && row.status === PRODUCT_STATUS.ON_SHELF" link type="warning" @click="handleStatus(row, PRODUCT_STATUS.OFF_SHELF)">
@@ -230,13 +224,13 @@
   import { formatDate } from '@/utils/formatTime'
   import { SupplierApi } from '@/api/supplier/manage'
   import { formatCentsYuan, yuanToCents } from '@/utils/money'
+  import { formatSkuUnshelve, skuStatusLabel, SKU_STATUS } from '@/utils/sku-shelf'
   import { formatSuggestedSalePrice, formatSuggestedSalePriceHistory } from './utils/suggested-sale-price'
   import ProductPriceDialog from './components/PriceDialog.vue'
   import FulfillmentScoreDialog from './components/FulfillmentScoreDialog.vue'
   import BatchStatusResultDialog from './components/BatchStatusResultDialog.vue'
   import {
-    isSpuBatchStatusResult,
-    isSpuShelfSyncResult,
+    isSkuBatchStatusResult,
     MAX_BATCH_STATUS_COUNT
   } from './utils/batch-status'
   import ProductForm from './form/index.vue'
@@ -301,7 +295,7 @@
       skus.forEach((sku, index) => {
         rows.push({
           ...spu,
-          // 分别保留两层状态：SKU 启用不能替代所属 SPU 启用，人工定价准入必须同时核对。
+          // SPU 仅保留归档保护；销售状态及下架原因由 SKU 独占，见新设计 §3.1。
           spuStatus: spu.status == null ? undefined : Number(spu.status),
           skuName: sku.skuName,
           skuCode: sku.skuCode,
@@ -322,6 +316,8 @@
           fulfillmentType: sku.fulfillmentType,
           fulfillmentTypeDisplay: sku.fulfillmentTypeDisplay,
           status: sku.status == null || sku.status === '' ? sku.status : Number(sku.status),
+          unshelveMode: sku.unshelveMode,
+          unshelveReason: sku.unshelveReason,
           _rowspan: index === 0 ? skus.length : 0,
           _rowKey: `${spu.spuCode}-${sku.skuCode || index}`
         })
@@ -330,30 +326,24 @@
     return rows
   })
 
-  const selectedCodes = computed(() => [
-    ...new Set(selectedList.value.map((item) => item.spuCode).filter(Boolean))
-  ])
-
   const getSkuCodesBySpu = (spuCode?: string) =>
     (list.value.find((item) => item.spuCode === spuCode)?.skus || [])
       .map((sku) => sku.skuCode)
       .filter((code): code is string => !!code)
 
-  const selectedSkuCodes = computed(() =>
-    list.value
-      .filter((spu) => !!spu.spuCode && selectedCodes.value.includes(spu.spuCode))
-      .flatMap((spu) => getSkuCodesBySpu(spu.spuCode))
+  const selectedSkuCodes = computed<string[]>(() =>
+    [...new Set(selectedList.value.map((row) => row.skuCode).filter(Boolean))]
   )
 
-  const pricingStatusHint = '商品 SPU 与 SKU 均须已上架，请先上架后再定价'
+  const pricingStatusHint = 'SKU 须已上架且所属商品未归档，请先确认商品状态'
 
   /**
-   * 人工定价只允许两层均启用；不把状态未知当启用，不从混合批次静默剔除受限 SKU。
+   * 人工定价只检查 SKU 上架及 SPU 未归档，不再叠加父商品独立销售开关。
    * 此处是交互守卫，服务端仍会复核并发状态变化；与自动初始化默认定价的规则不同。
-   * 设计见后端 docs/superpowers/specs/2026-09-15-generic-batch-pricing-design.md#6-管理端接口。
+   * 设计见后端 docs/superpowers/specs/2026-10-24-sku-shelf-and-commercial-offer-design.md#3-状态所有权与共同不变量。
    */
   const canPriceSku = (row?: { spuStatus?: number; status?: number }) =>
-    row?.spuStatus === PRODUCT_STATUS.ON_SHELF && row.status === PRODUCT_STATUS.ON_SHELF
+    row?.spuStatus != null && row.spuStatus !== SKU_STATUS.ARCHIVED && row.status === PRODUCT_STATUS.ON_SHELF
 
   const canPriceCodes = (codes: string[]) =>
     codes.length > 0 &&
@@ -362,8 +352,8 @@
   const canPriceSelection = computed(() => canPriceCodes(selectedSkuCodes.value))
 
   const spanMethod = ({ row, columnIndex }: { row: any; columnIndex: number }) => {
-    // SPU 级合并仅勾选、商品名称、兑换方式；商品状态与操作按 SKU 分行。
-    if ([0, 1, 4].includes(columnIndex)) {
+    // 勾选按 SKU；只合并商品名称与兑换方式，不能扩大选中意图。
+    if ([1, 4].includes(columnIndex)) {
       return row._rowspan ? { rowspan: row._rowspan, colspan: 1 } : { rowspan: 0, colspan: 0 }
     }
   }
@@ -395,7 +385,7 @@
         status:
           queryParams.status != null && queryParams.status !== '' && /^\d+$/.test(queryParams.status)
             ? Number(queryParams.status)
-            : queryParams.status,
+            : undefined,
         fulfillmentType: queryParams.fulfillmentType,
         supplierCode: queryParams.supplierCode,
         marketPriceMin: toFen(queryParams.marketPriceMin),
@@ -514,22 +504,23 @@
     priceRef.value.open(skuCodes, !spuCode)
   }
 
-  const handleDelete = async (row: ProductManagementSpuItem) => {
-    if (!row.spuCode) return
+  const handleDelete = async (row: ProductManagementSkuItem) => {
+    if (!row.skuCode || Number(row.status) !== PRODUCT_STATUS.DRAFT) return
     try {
       await message.delConfirm()
-      await ProductApi.deleteProduct(row.spuCode)
+      await ProductApi.deleteSku(row.skuCode)
       message.success('删除成功')
       getList()
     } catch {}
   }
 
   /**
-   * SKU 行独立上下架，避免用父编码改变整个商品；父未上架时 SKU 仍不能有效上架。
-   * 设计见后端 docs/superpowers/specs/2026-10-11-platform-product-batch-shelf-sync-design.md#2-推荐业务语义与边界。
+   * 草稿仅在首次合作保存后自动上架，行操作不可绕过；不改变同 SPU 其他规格。
+   * 设计见后端 docs/superpowers/specs/2026-10-24-sku-shelf-and-commercial-offer-design.md#4-sku-状态迁移与供给联动。
    */
   const handleStatus = async (row: ProductManagementSkuItem, targetStatus: number) => {
     if (!row.skuCode) return
+    if (Number(row.status) === PRODUCT_STATUS.DRAFT) return
     const text = targetStatus === PRODUCT_STATUS.ON_SHELF ? '上架' : '下架'
     try {
       await message.confirm(`确认${text}规格「${row.skuName || row.skuCode}」？`)
@@ -540,32 +531,33 @@
   }
 
   /**
-   * 冻结选中 SPU 后只提交一次批量写请求，确认与执行期间共同持有 busy。
+   * 冻结选中 SKU 后只提交一次批量写请求，确认与执行期间共同持有 busy。
    * 整体异常可能已有部分提交，因此不能降级重写或伪造逐项结果；始终尝试查询最新列表。
    * 刷新失败只反馈读错误，保留已确认的写回执。前后端批量回执契约须同批发布。
-   * 同步上架以后台完整未归档规格范围为准，包含主动下架规格；下架仍只改变 SPU。
-   * 设计见后端 docs/superpowers/specs/2026-10-11-platform-product-batch-shelf-sync-design.md#5-结果与页面交互。
+   * 不展开 SPU，草稿上架整批拒绝，不静默过滤。
+   * 设计见后端 docs/superpowers/specs/2026-10-24-sku-shelf-and-commercial-offer-design.md#44-批量与删除粒度。
    */
   const handleBatchStatus = async (targetStatus: number) => {
     if (batchStatusBusy.value) return
     const text = targetStatus === PRODUCT_STATUS.ON_SHELF ? '上架' : '下架'
-    const syncSkuOnShelf = targetStatus === PRODUCT_STATUS.ON_SHELF
-    const spuCodes = [...selectedCodes.value]
-    if (!spuCodes.length) {
+    const skuCodes = [...selectedSkuCodes.value]
+    if (!skuCodes.length) {
       message.warning('请选择需要操作的商品')
       return
     }
-    if (spuCodes.length > MAX_BATCH_STATUS_COUNT) {
+    if (skuCodes.length > MAX_BATCH_STATUS_COUNT) {
       message.warning(`批量上下架最多选择 ${MAX_BATCH_STATUS_COUNT} 个商品，请减少选择后重试`)
+      return
+    }
+    if (targetStatus === PRODUCT_STATUS.ON_SHELF && selectedList.value.some(row => Number(row.status) === PRODUCT_STATUS.DRAFT)) {
+      message.warning('草稿 SKU 需补齐供应商合作信息后自动上架，请重新选择已下架 SKU')
       return
     }
     batchStatusBusy.value = true
     try {
       try {
         await message.confirm(
-          syncSkuOnShelf
-            ? `确认同步上架选中的 ${spuCodes.length} 个商品及其全部未归档规格（包含此前单独下架规格，将恢复上架）？`
-            : `确认批量${text}选中的 ${spuCodes.length} 个商品？`
+          `确认批量${text}选中的 ${skuCodes.length} 个 SKU？不会改变同商品的其他规格。`
         )
       } catch (error) {
         // Element Plus 将用户取消/关闭确认框作为 Promise 拒绝，是预期的交互流程。
@@ -579,15 +571,12 @@
       batchStatusActionText.value = text
       try {
         const response: unknown = await ProductApi.batchChangeProductStatus(
-          spuCodes,
           [],
+          skuCodes,
           targetStatus,
-          undefined,
-          syncSkuOnShelf ? true : undefined
+          undefined
         )
-        const validResult = syncSkuOnShelf
-          ? isSpuShelfSyncResult(response, spuCodes)
-          : isSpuBatchStatusResult(response, spuCodes) && response.syncSkuOnShelf !== true
+        const validResult = isSkuBatchStatusResult(response, skuCodes)
         if (!validResult) {
           message.error('批量上下架回执契约不兼容，结果未确认，请核对当前商品状态；前后端须同批发布')
           return
@@ -597,15 +586,7 @@
         batchStatusResultVisible.value = true
         const succeededCount = result.succeeded.length
         const failedCount = result.failed.length
-        // 普通下架仅校验逐实体回执，不读取额外 groups；规格数量只消费已校验的同步回执。
-        const skuCount = syncSkuOnShelf
-          ? result.groups
-              ?.filter((group) => group.succeeded)
-              .reduce((count, group) => count + group.skuCodes.length, 0) || 0
-          : 0
-        const summary = syncSkuOnShelf
-          ? `批量上架完成：${succeededCount} 个商品及 ${skuCount} 个规格已同步上架，失败 ${failedCount} 个商品组`
-          : `批量${text}完成：成功 ${succeededCount} 项，失败 ${failedCount} 项`
+        const summary = `批量${text}完成：成功 ${succeededCount} 项，失败 ${failedCount} 项`
         if (failedCount === 0) message.success(summary)
         else if (succeededCount === 0) message.error(summary)
         else message.warning(summary)

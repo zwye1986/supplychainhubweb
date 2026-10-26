@@ -1,4 +1,5 @@
 import request from '@/config/axios'
+import type { PricingPreview } from '@/api/product/types'
 import qs from 'qs'
 import { DistributorMockApi } from './mock'
 
@@ -296,6 +297,12 @@ export const DistributorApi = {
       data
     })
   },
+  /** 当前分销商范围真实试算，不写定价版本或受理目录。 */
+  previewBuyerProductPricing: async (buyerCode: string, data: BuyerProductBatchPricingReqVO) => {
+    return await request.post<PricingPreview[]>({
+      url: `/supply-chain/buyers/${buyerCode}/products/pricing/preview`, data
+    })
+  },
 
   /**
    * 同步重算受理目录：POST /buyers/{buyerCode}/products/{buyerProductCode}/acceptance-catalog/recalculate
@@ -529,6 +536,12 @@ export const ProjectApi = {
     return await request.put<BuyerSelectionCatalogSaveRespVO>({
       url: `/supply-chain/projects/${projectCode}/products/pricing`,
       data
+    })
+  },
+  /** 当前项目范围真实试算；保存仍返回完整目录回执与 pricingResults。 */
+  previewProductPricing: async (projectCode: string, data: ProjectProductBatchPricingReqVO) => {
+    return await request.post<PricingPreview[]>({
+      url: `/supply-chain/projects/${projectCode}/products/pricing/preview`, data
     })
   },
 

@@ -72,7 +72,7 @@
       </el-table-column>
       <el-table-column label="分销价规则" min-width="180">
         <template #default="{ row }">
-          {{ row.pricingRule || '-' }}
+          {{ formatBuyerDistributionRule(row) }}
         </template>
       </el-table-column>
       <el-table-column label="是否含税" min-width="90">
@@ -130,8 +130,8 @@
         <span class="text-gray-500">商品：</span>
         {{ [adjustRow?.spuName, adjustRow?.skuName].filter(Boolean).join(' / ') || '-' }}
       </div>
-      <div v-if="adjustRow?.pricingRule" class="mb-12px text-13px text-gray-500">
-        当前规则：{{ adjustRow.pricingRule }}
+      <div v-if="adjustRow" class="mb-12px text-13px text-gray-500">
+        当前规则：{{ formatBuyerDistributionRule(adjustRow) }}
       </div>
       <el-alert
         v-if="adjustSnapshot?.initializing"
@@ -162,18 +162,21 @@
 
 <script lang="ts" setup>
 import { BuyerProductListItem, DistributorApi } from '@/api/supplier/distribution'
+import { ProductCategoryApi, type ProductCategoryVO } from '@/api/product'
 import {
   buildCatalogSaveMessage,
   isCatalogSaveUncertainError
 } from '@/views/supplier/distribution/utils/catalogSaveResult'
 import { DICT_TYPE, getDictLabel } from '@/utils/dict'
 import { formatCentsYuan } from '@/utils/money'
+import { confirmPricingRisk, notifySavedPricing } from '@/utils/pricing-risk'
 import DistributionPriceForm from './DistributionPriceForm.vue'
 import {
   createEmptyDistPrice,
   readBuyerPricingEditSnapshot,
   createBuyerPricingEditForm,
   buildBuyerPricingEditPayload,
+  formatBuyerDistributionRule,
   type BuyerPricingEditSnapshot,
   type DistPriceFormData
 } from './distributionPrice'
@@ -193,12 +196,15 @@ const loading = ref(false)
 const list = ref<BuyerProductTableRow[]>([])
 const total = ref(0)
 const activeTag = ref('')
+const categoryNameMap = ref<Record<string, string>>({})
+let categoryNamesLoaded = false
 const selectDialogRef = ref<InstanceType<typeof ProductSelectDialog>>()
 const adjustVisible = ref(false)
 const adjustSaving = ref(false)
 const adjustFormRef = ref<InstanceType<typeof DistributionPriceForm>>()
 const adjustRow = ref<BuyerProductListItem>()
 const DEFAULT_SALE_PRICE_TIP = '销售建议价=市场价*0.5%+0元'
+const PRODUCT_CLASSIFICATION_DICT = 'supply_chain_product_classification'
 
 const adjustSnapshot = ref<BuyerPricingEditSnapshot | null>(null)
 const adjustPrice = ref<DistPriceFormData>(createEmptyDistPrice())
@@ -236,7 +242,42 @@ const queryProductTypes = computed(() => (activeTag.value ? [activeTag.value] : 
 const getProductTypeLabel = (row: BuyerProductListItem) => {
   const typeName =
     props.productTypeItems?.find((item) => item.id === row.productType)?.name || row.productType
-  return [typeName, row.productClassification].filter(Boolean).join(' / ') || '-'
+  const code = row.productClassification
+  const categoryName = code
+    ? getDictLabel(PRODUCT_CLASSIFICATION_DICT, code) || categoryNameMap.value[code] || code
+    : ''
+  return [typeName, categoryName].filter(Boolean).join(' / ') || '-'
+}
+
+/**
+ * 分类码兼容旧字典枚举和分类树编码；名称只增强展示，读取失败不得清空商品或破坏改价快照。
+ * 成功在当前组件复用，失败允许下次刷新重试；只用 categoryCode 匹配，不混入内部主键。
+ * 设计：supply-hub/docs/superpowers/specs/2026-10-24-distributor-product-display-design.md#2-分类名称。
+ */
+const loadCategoryNames = async () => {
+  if (
+    categoryNamesLoaded ||
+    !list.value.some(
+      (row) =>
+        row.productClassification &&
+        !getDictLabel(PRODUCT_CLASSIFICATION_DICT, row.productClassification)
+    )
+  ) return
+  try {
+    const tree = await ProductCategoryApi.getCategoryList()
+    const names: Record<string, string> = {}
+    const collect = (nodes: ProductCategoryVO[]) => {
+      for (const node of nodes) {
+        if (node.categoryCode && node.categoryName) names[node.categoryCode] = node.categoryName
+        if (node.children?.length) collect(node.children)
+      }
+    }
+    collect(tree)
+    categoryNameMap.value = names
+    categoryNamesLoaded = true
+  } catch {
+    message.warning('商品分类名称读取失败，暂显示分类编码')
+  }
 }
 
 const getMarketPriceCents = (row: BuyerProductListItem) => row.marketPriceCents ?? row.marketPrice
@@ -298,6 +339,7 @@ const getList = async () => {
     })
     list.value = attachSpuRowspan(data?.list || [])
     total.value = data?.total || 0
+    await loadCategoryNames()
   } catch {
     adjustSnapshot.value = null
     message.error('定价配置无法读取，请刷新列表后再改价')
@@ -337,6 +379,7 @@ const openAdjust = (row: BuyerProductListItem) => {
 }
 
 const submitAdjust = async () => {
+  if (adjustSaving.value) return
   const buyerProductCode = adjustRow.value?.buyerProductCode
   const buyerCode = props.buyerCode
   const snapshot = adjustSnapshot.value
@@ -372,16 +415,22 @@ const submitAdjust = async () => {
   }
   adjustSaving.value = true
   let saveResponded = false
+  let writeStarted = false
   try {
+    const preview = await DistributorApi.previewBuyerProductPricing(props.buyerCode, payload)
+    if (!await confirmPricingRisk(preview, `分销商 ${props.buyerCode} 及实际继承它的项目`)) return
+    writeStarted = true
     const saveResult = await DistributorApi.saveBuyerProductPricing(props.buyerCode, payload)
     saveResponded = true
     const hint = buildCatalogSaveMessage(saveResult)
     message[hint.type](hint.content)
+    if (saveResult?.saveState === 'COMMITTED') notifySavedPricing(saveResult.pricingResults, '分销商定价', message)
     adjustVisible.value = false
     await getList()
   } catch (error) {
     if (saveResponded) throw error
-    if (isCatalogSaveUncertainError(error)) {
+    if (!writeStarted) message.error(error instanceof Error ? error.message : '定价试算失败，未提交保存')
+    else if (isCatalogSaveUncertainError(error)) {
       const hint = buildCatalogSaveMessage()
       message[hint.type](hint.content)
     }

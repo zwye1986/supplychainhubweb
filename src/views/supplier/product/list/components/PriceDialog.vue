@@ -14,6 +14,7 @@
 
 <script lang="ts" setup>
 import { PlatformSkuBatchPricingReqVO, ProductApi } from '@/api/product'
+import { confirmPricingRisk, notifySavedPricing } from '@/utils/pricing-risk'
 import PricingForm from './PricingForm.vue'
 
 defineOptions({ name: 'ProductPriceDialog' })
@@ -60,6 +61,7 @@ const open = async (codes: string[], batch = false) => {
  * 设计见后端 docs/superpowers/specs/2026-09-15-generic-batch-pricing-design.md#6-管理端接口。
  */
 const submit = async () => {
+  if (formLoading.value || detailLoading.value) return
   await pricingFormRef.value?.validate()
   if (!skuCodes.value.length) {
     message.warning('请选择需要定价的商品 SKU')
@@ -84,8 +86,11 @@ const submit = async () => {
 
   formLoading.value = true
   try {
-    await ProductApi.batchSkuPricing(payload)
+    const preview = await ProductApi.previewSkuPricing(payload)
+    if (!await confirmPricingRisk(preview, '平台默认定价及实际继承它的下游范围')) return
+    const actual = await ProductApi.batchSkuPricing(payload)
     message.success('定价已保存')
+    notifySavedPricing(actual, '平台默认定价', message)
     dialogVisible.value = false
     emit('success')
   } finally {
