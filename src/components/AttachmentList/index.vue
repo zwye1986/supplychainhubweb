@@ -6,19 +6,19 @@
         :src="item.url"
         :preview-src-list="imageUrls"
         :initial-index="imageUrls.indexOf(item.url)"
-        :alt="linkLabel || `附件${index + 1}`"
+        :alt="linkLabel || item.fileName"
         preview-teleported
         fit="contain"
         class="h-100px w-160px rounded"
       >
         <template #error>
-          <el-link :href="item.url" type="primary" target="_blank">
-            {{ linkLabel || `附件${index + 1}` }}
+          <el-link :href="item.url" :title="item.fileName" type="primary" target="_blank" class="break-all">
+            {{ linkLabel || item.fileName }}
           </el-link>
         </template>
       </el-image>
-      <el-link v-else :href="item.url" type="primary" target="_blank">
-        {{ linkLabel || `附件${index + 1}` }}
+      <el-link v-else :href="item.url" :title="item.fileName" type="primary" target="_blank" class="break-all">
+        {{ linkLabel || item.fileName }}
       </el-link>
     </template>
   </div>
@@ -36,10 +36,14 @@ const props = defineProps<{
 }>()
 
 const attachments = computed(() =>
-  (props.urls || []).filter((url) => url?.trim()).map((url) => ({
-    url,
-    isImage: isImage(getFileNameFromUrl(url))
-  }))
+  (props.urls || []).filter((url) => url?.trim()).map((url) => {
+    const fileName = getFileNameFromUrl(url)
+    return {
+      url,
+      fileName: fileName === 'unknown' ? '查看附件' : fileName,
+      isImage: isImage(fileName)
+    }
+  })
 )
 const imageUrls = computed(() => attachments.value.filter((item) => item.isImage).map((item) => item.url))
 </script>

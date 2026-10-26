@@ -15,6 +15,53 @@ const mountDetail = (get) => mountProductList({ get }, undefined, {
   }
 })
 
+test('分销商详情不显示暂停和移入黑名单按钮，保留编辑与恢复操作', async () => {
+  let status = 'ACTIVE'
+  const view = mountDetail(async () => ({ buyerCode: 'BUY_001', status }))
+  try {
+    for (const [nextStatus, expected] of [
+      ['ACTIVE', ['编辑']],
+      ['SUSPENDED', ['编辑', '恢复']],
+      ['BLACKLIST', ['编辑', '移出黑名单']]
+    ]) {
+      status = nextStatus
+      await view.exposed.reload()
+      await flushProductList()
+      assert.deepEqual(view.allButtons().map((item) => item.text.trim()), expected)
+    }
+  } finally { view.unmount() }
+})
+
+test('分销商详情顶部仅展示五项摘要，统计保留零值，其余字段保留在基础信息中', async () => {
+  const view = mountDetail(async () => ({
+    buyerCode: 'BUY_001', buyerName: '测试分销商', distributionLevel: 1,
+    cooperationModes: ['DIRECT'], projectCount: 5, skuCount: 0,
+    sellableCategories: ['FOOD'], productTypes: [{ id: 'TYPE_1', name: '测试类型' }]
+  }))
+  try {
+    await view.exposed.reload()
+    await flushProductList()
+    const summary = view.components('ElDescriptions')[0]
+    assert.equal(summary.props.column, 5)
+    assert.equal(summary.props.direction, 'vertical')
+    assert.equal(summary.props.border, undefined)
+    const items = view.components('ElDescriptionsItem')
+    assert.deepEqual(items.map((item) => item.props.label), [
+      '分销等级', '上级分销商', '合作模式', '关联项目', '分销商品数（SKU）'
+    ])
+    assert.equal(items[1].text.trim(), '—（顶级）')
+    assert.equal(items[3].text.trim(), '5个')
+    assert.equal(items[4].text.trim(), '0个')
+    const labels = view.components('ElFormItem').map((item) => item.props.label)
+    for (const label of ['分销等级', '上级分销商', '合作模式', '分销商类型']) {
+      assert.ok(!labels.includes(label))
+    }
+    for (const label of ['分销品类', '商品类型', '供货择优倾向']) {
+      assert.ok(labels.includes(label))
+    }
+  } finally { view.unmount() }
+})
+
 test('分销商详情联系信息按姓名、手机号、邮箱展示为居中带边框的多行表格', async () => {
   const contacts = [
     { id: 1, name: '张三', mobile: '13245670895', email: '' },

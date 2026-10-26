@@ -9,8 +9,8 @@
       <el-form-item label="供应商编号" prop="supplierCode">
         <el-input v-model="queryParams.supplierCode" placeholder="供应商编号" clearable @keyup.enter="handleQuery" />
       </el-form-item>
-      <el-form-item label="可售品类" prop="categoryL1Ids">
-        <el-select v-model="queryParams.categoryL1Ids" placeholder="请选择品类" multiple clearable collapse-tags collapse-tags-tooltip>
+      <el-form-item label="可售品类" prop="sellableCategories">
+        <el-select v-model="queryParams.sellableCategories" placeholder="请选择品类" multiple clearable collapse-tags collapse-tags-tooltip>
           <el-option v-for="dict in getStrDictOptions('supply_chain_sellable_category')" :key="dict.value" :label="dict.label" :value="dict.value" />
         </el-select>
       </el-form-item>
@@ -143,7 +143,7 @@
   const list = ref<SupplierVO[]>([])
   const total = ref(0)
   const queryFormRef = ref()
-  const nameOptions = ref<Pick<SupplierVO, 'id' | 'supplierName'>[]>([])
+  const nameOptions = ref<Pick<SupplierVO, 'supplierCode' | 'supplierName'>[]>([])
   const selectedList = ref<SupplierVO[]>([])
   const formVisible = ref(false)
   const formSupplierCode = ref<string | undefined>(undefined)
@@ -156,7 +156,7 @@
     pageSize: 20,
     supplierName: undefined as string | undefined,
     supplierCode: undefined as string | undefined,
-    categoryL1Ids: [] as Array<string | number>,
+    sellableCategories: [] as string[],
     supplyModes: [] as string[],
     status: [] as string[],
     updatedFrom: undefined as string | undefined,

@@ -198,9 +198,9 @@
             <el-input v-model="formData.bankAccount" placeholder="请输入银行账户号码" maxlength="50" show-word-limit />
           </el-form-item>
         </el-col>
-        <el-col v-if="!isEdit" :span="12">
+        <el-col :span="12">
           <el-form-item label="当前账户余额" prop="openingBalanceYuan">
-            <el-input-number :controls="false" v-model="openingBalanceYuan" :min="0" :precision="2" class="!w-full" placeholder="请输入当前账户可用余额" />
+            <el-input-number :controls="false" v-model="openingBalanceYuan" :min="0" :precision="2" class="!w-full" :placeholder="isEdit ? '留空则不修改余额' : '请输入当前账户可用余额'" />
           </el-form-item>
         </el-col>
       </el-row>
@@ -236,6 +236,7 @@
     SupplierVO
   } from '@/api/supplier/manage'
   import { getBoolDictOptions, getStrDictOptions } from '@/utils/dict'
+  import { centsToYuan, yuanToCents } from '@/utils/money'
 
   /** UploadFile 用空串绕过扩展名校验，实现「格式不限」 */
   const UNLIMITED_FILE_TYPES = ['']
@@ -275,8 +276,9 @@
     () => props.mode === 'edit' || (!!props.supplierCode && props.mode !== 'view')
   )
 
-  /** 期初余额（元），提交时转换为分 */
+  /** 账户余额输入（元），新增及编辑均通过 openingBalanceCents 提交 */
   const openingBalanceYuan = ref<number | undefined>(undefined)
+  const loadedAccountBalanceCents = ref<number | undefined>(undefined)
 
   const createEmptyContact = (): SupplierContactVO => ({
     name: '',
@@ -336,6 +338,22 @@
   })
 
   const formRules = reactive<FormRules>({
+    openingBalanceYuan: [
+      {
+        validator: (_rule, _value, callback) => {
+          const amount = openingBalanceYuan.value
+          if (
+            amount == null ||
+            (Number.isFinite(amount) && amount >= 0 && Number.isSafeInteger(yuanToCents(amount)))
+          ) {
+            callback()
+            return
+          }
+          callback(new Error('请输入有效的非负账户余额'))
+        },
+        trigger: 'change'
+      }
+    ],
     supplierName: [{ required: true, message: '请输入供应商名称', trigger: 'blur' }],
     deliveryRegionType: [{ required: true, message: '请选择配送区域', trigger: 'change' }],
     aftersalesSupported: [{ required: true, message: '请选择是否支持售后', trigger: 'change' }],
@@ -407,6 +425,7 @@
   const resetForm = () => {
     formData.value = createDefaultForm()
     openingBalanceYuan.value = undefined
+    loadedAccountBalanceCents.value = undefined
     formRef.value?.resetFields()
   }
 
@@ -470,9 +489,16 @@
 
   const loadDetail = async (supplierCode: string) => {
     formLoading.value = true
+    openingBalanceYuan.value = undefined
+    loadedAccountBalanceCents.value = undefined
     try {
       const data = await SupplierApi.getSupplier(supplierCode)
       formData.value = mapDetailToForm(data)
+      const balance = data.settlementBalanceCents ?? data.openingBalanceCents
+      if (balance != null && String(balance).trim() !== '' && Number.isSafeInteger(Number(balance))) {
+        loadedAccountBalanceCents.value = Number(balance)
+        openingBalanceYuan.value = centsToYuan(loadedAccountBalanceCents.value)
+      }
     } finally {
       formLoading.value = false
     }
@@ -513,13 +539,20 @@
       qualificationFileKeys,
       qualificationFileKey: qualificationFileKeys[0]
     }
-    if (!isEdit.value && openingBalanceYuan.value != null) {
-      payload.openingBalanceCents = Math.round(Number(openingBalanceYuan.value) * 100)
+    const balanceCents = yuanToCents(openingBalanceYuan.value)
+    // 余额未修改或留空时不提交，避免普通档案编辑覆盖期间发生的账户变动。
+    if (
+      !isView.value &&
+      balanceCents != null &&
+      (!isEdit.value || balanceCents !== loadedAccountBalanceCents.value)
+    ) {
+      payload.openingBalanceCents = balanceCents
     }
     return payload
   }
 
   const submitForm = async () => {
+    if (isView.value || formLoading.value) return
     await formRef.value?.validate()
     if (!formData.value.contacts?.length) {
       message.warning('请至少填写一行联系人信息')

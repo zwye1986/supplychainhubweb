@@ -90,9 +90,9 @@
                   </template>
                   <el-option v-for="item in priceModeOptions" :key="item.value" :label="item.label" :value="item.value" />
                 </el-select>
-                <el-input-number v-if="batchConfig.priceMode === 'FIXED'" :controls="false" v-model="batchConfig.priceOrDiscount" :min="0" :precision="2" placeholder="供应价" size="small"
+                <el-input-number v-if="batchConfig.priceMode === 'FIXED'" :controls="false" v-model="batchConfig.priceOrDiscount" :min="0" :precision="2" placeholder="供应价/折扣" size="small"
                   class="!w-130px" />
-                <el-input-number v-else-if="batchConfig.priceMode === 'DISCOUNT'" :controls="false" v-model="batchConfig.priceOrDiscount" :min="0.01" :max="100" :precision="2" placeholder="折扣(%)"
+                <el-input-number v-else-if="batchConfig.priceMode === 'DISCOUNT'" :controls="false" v-model="batchConfig.priceOrDiscount" :min="0.01" :max="100" :precision="2" placeholder="供应价/折扣"
                   size="small" class="!w-130px" />
                 <el-select v-model="batchConfig.taxIncluded" size="small" class="!w-100px" placeholder="是否含税" @change="onBatchTaxIncludedChange">
                   <el-option label="含税" :value="true" />
@@ -104,8 +104,14 @@
                 <el-select v-model="batchConfig.supplyMode" size="small" class="!w-120px">
                   <el-option v-for="item in supplyModeOptions" :key="item.value" :label="item.label" :value="item.value" />
                 </el-select>
-                <el-input-number :controls="false" v-model="batchConfig.maxQuantity" :min="1" :precision="0" size="small" class="!w-110px" />
-                <el-input-number :controls="false" v-model="batchConfig.minQuantity" :min="1" :precision="0" size="small" class="!w-90px" />
+                <div class="sku-field">
+                  <span class="sku-field__label">供货上限</span>
+                  <el-input-number :controls="false" v-model="batchConfig.maxQuantity" aria-label="批量供货上限" :min="1" :precision="0" size="small" class="!w-110px" />
+                </div>
+                <div class="sku-field">
+                  <span class="sku-field__label">最低起购量</span>
+                  <el-input-number :controls="false" v-model="batchConfig.minQuantity" aria-label="批量最低起购量" :min="1" :precision="0" size="small" class="!w-90px" />
+                </div>
               </div>
               <div class="batch-config__actions">
                 <el-button size="small" @click="resetBatchConfig">清空</el-button>
@@ -123,15 +129,15 @@
                   <span class="selected-sku__name" :title="item.platformSkuName || item.platformSkuCode">
                     {{ item.platformSkuName || item.platformSkuCode }}
                   </span>
-                  <div class="sku-field">
-                    <span class="sku-field__label">供应商商品编码</span>
-                    <el-input v-model="item.externalSkuCode" aria-label="供应商商品编码" size="small" maxlength="128" placeholder="请输入商品编码" clearable class="!w-150px" />
-                  </div>
                 </div>
                 <el-radio-group v-model="item.priceMode" aria-label="供应价模式" size="small" class="selected-sku__price-modes">
                   <el-radio-button v-for="opt in priceModeOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</el-radio-button>
                 </el-radio-group>
                 <div class="selected-sku__fields">
+                  <div class="sku-field">
+                    <span class="sku-field__label">供应商商品编码</span>
+                    <el-input v-model="item.externalSkuCode" aria-label="供应商商品编码" size="small" maxlength="128" placeholder="请输入商品编码" clearable class="!w-150px" />
+                  </div>
                   <div class="sku-field">
                     <span class="sku-field__label">{{ item.priceMode === 'FIXED' ? '固定值' : item.priceMode === 'REALTIME' ? '实时更新' : '供货折扣(%)' }}</span>
                     <el-input v-if="item.priceMode === 'REALTIME'" model-value="API实时获取" disabled size="small" class="!w-120px" />
@@ -331,7 +337,7 @@
 
   const getDefaultBatchConfig = () => ({
     priceMode: getDefaultPriceMode(),
-    priceOrDiscount: 0,
+    priceOrDiscount: undefined as number | undefined,
     taxIncluded: false,
     taxRateCode: undefined as string | undefined,
     supplyMode: getDefaultSupplyMode(),

@@ -33,7 +33,7 @@ test('分销商详情图片直接展示并可预览，非图片附件保留原�
     assert.equal(images[1].props['initial-index'], 1)
     assert.ok(images.every((item) => item.props['preview-teleported'] === '' && item.props.fit === 'contain'))
     const links = view.components('ElLink')
-    for (const [url, text] of [['/license.pdf', '附件2'], ['/back.pdf', '查看反面'], ['/qualification.docx', '附件2']]) {
+    for (const [url, text] of [['/license.pdf', 'license.pdf'], ['/back.pdf', '查看反面'], ['/qualification.docx', 'qualification.docx']]) {
       const link = links.find((item) => item.props.href === url)
       assert.equal(link.text.trim(), text)
       assert.equal(link.props.target, '_blank')

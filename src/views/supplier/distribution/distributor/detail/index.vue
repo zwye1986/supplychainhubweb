@@ -17,22 +17,11 @@
             <el-tag :type="getBuyerStatusType(distributor.status)" size="small">
               {{ getDictLabel('supply_chain_buyer_status', distributor.status) || '-' }}
             </el-tag>
-            <el-tag size="small" type="primary">
-              {{ getDictLabel('supply_chain_distribution_level', distributionLevel) || '-' }}
-            </el-tag>
           </div>
           <div class="text-13px text-gray-500">编号：{{ displayCode || '-' }}</div>
         </div>
         <div>
           <el-button type="primary" @click="openEdit">编辑</el-button>
-          <el-button
-            v-if="distributor.status === 'ACTIVE'"
-            type="warning"
-            plain
-            @click="handleStatusChange('SUSPENDED')"
-          >
-            暂停
-          </el-button>
           <el-button
             v-if="distributor.status === 'SUSPENDED'"
             type="success"
@@ -40,14 +29,6 @@
             @click="handleStatusChange('ACTIVE')"
           >
             恢复
-          </el-button>
-          <el-button
-            v-if="distributor.status !== 'BLACKLIST'"
-            type="danger"
-            plain
-            @click="handleStatusChange('BLACKLIST')"
-          >
-            移入黑名单
           </el-button>
           <el-button
             v-if="distributor.status === 'BLACKLIST'"
@@ -60,68 +41,25 @@
         </div>
       </div>
 
-      <el-descriptions class="mt-16px" :column="3" border>
+      <el-descriptions class="mt-16px" :column="5" direction="vertical">
         <el-descriptions-item label="分销等级">
           {{ getDictLabel('supply_chain_distribution_level', distributionLevel) || '-' }}
         </el-descriptions-item>
         <el-descriptions-item label="上级分销商">
-          {{ displayText(distributor.parentBuyerCode) }}
+          {{ distributor.parentBuyerName || distributor.parentName || distributor.parentBuyerCode || (distributionLevel === 1 ? '—（顶级）' : '-') }}
         </el-descriptions-item>
         <el-descriptions-item label="合作模式">
-          <template v-if="cooperationModes.length">
-            <el-tag v-for="mode in cooperationModes" :key="mode" class="m-2px" size="small">
-              {{ getDictLabel('supply_chain_cooperation_mode', mode) || mode }}
-            </el-tag>
-          </template>
-          <span v-else>-</span>
-        </el-descriptions-item>
-        <el-descriptions-item label="分销品类">
-          <template v-if="sellableCategories.length">
-            <el-tag
-              v-for="tag in sellableCategories"
-              :key="tag"
-              class="m-2px"
-              size="small"
-              type="info"
-            >
-              {{ getDictLabel('supply_chain_sellable_category', tag) || tag }}
-            </el-tag>
-          </template>
-          <span v-else>-</span>
-        </el-descriptions-item>
-        <el-descriptions-item label="商品类型">
-          <template v-if="productTypeItems.length">
-            <el-tag
-              v-for="item in productTypeItems"
-              :key="item.id"
-              class="m-2px"
-              size="small"
-              type="success"
-            >
-              {{ item.name }}
-            </el-tag>
-          </template>
-          <span v-else>-</span>
-        </el-descriptions-item>
-        <el-descriptions-item label="主联系人">
           {{
-            displayText(
-              distributor.primaryContactName || distributor.contacts?.[0]?.name
-            )
+            cooperationModes
+              .map((mode) => getDictLabel('supply_chain_cooperation_mode', mode) || mode)
+              .join('、') || '-'
           }}
         </el-descriptions-item>
-        <el-descriptions-item label="手机号">
-          {{
-            displayText(
-              distributor.primaryContactMobile || distributor.contacts?.[0]?.mobile
-            )
-          }}
+        <el-descriptions-item label="关联项目">
+          {{ distributor.projectCount == null ? '-' : `${distributor.projectCount}个` }}
         </el-descriptions-item>
-        <el-descriptions-item label="供货择优倾向">
-          {{ getDictLabel('supply_chain_supply_preference', distributor.supplyPreference) || '-' }}
-        </el-descriptions-item>
-        <el-descriptions-item label="合作开始时间">
-          {{ displayText(distributor.cooperationStartedAt || distributor.cooperationStartDate) }}
+        <el-descriptions-item label="分销商品数（SKU）">
+          {{ distributor.skuCount == null ? '-' : `${distributor.skuCount}个` }}
         </el-descriptions-item>
       </el-descriptions>
 
@@ -163,32 +101,6 @@
 
             <el-divider content-position="left">分销信息</el-divider>
             <el-row :gutter="20">
-              <el-col :span="12">
-                <el-form-item label="分销等级">
-                  {{ getDictLabel('supply_chain_distribution_level', distributionLevel) || '-' }}
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="上级分销商">
-                  {{ displayText(distributor.parentBuyerCode || distributor.parentName) }}
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="合作模式">
-                  {{
-                    cooperationModes
-                      .map((mode) => getDictLabel('supply_chain_cooperation_mode', mode) || mode)
-                      .join('、') || '-'
-                  }}
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="分销商类型">
-                  {{
-                    getDictLabel('supply_chain_distributor_type', distributor.distributorType) || '-'
-                  }}
-                </el-form-item>
-              </el-col>
               <el-col :span="12">
                 <el-form-item label="分销品类">
                   {{

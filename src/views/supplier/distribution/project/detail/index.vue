@@ -17,11 +17,6 @@
               type="supply_chain_project_status"
               :value="project.status"
             />
-            <dict-tag
-              v-if="project.projectType"
-              type="supply_chain_project_type"
-              :value="project.projectType"
-            />
           </div>
           <div class="text-13px text-gray-500">编号：{{ project.projectCode || '-' }}</div>
         </div>
@@ -30,40 +25,18 @@
         </div>
       </div>
 
-      <el-descriptions class="mt-16px" :column="3" border>
+      <el-descriptions class="mt-16px" :column="4" direction="vertical">
         <el-descriptions-item label="关联分销商">
           {{ project.buyerName || '-' }}
-        </el-descriptions-item>
-        <el-descriptions-item label="项目类型">
-          {{ getDictLabel('supply_chain_project_type', project.projectType) || '-' }}
-        </el-descriptions-item>
-        <el-descriptions-item label="项目周期">
-          {{ periodText }}
-        </el-descriptions-item>
-        <el-descriptions-item label="商品数（SKU）">
-          {{ project.skuCount ?? 0 }}
-        </el-descriptions-item>
-        <el-descriptions-item label="项目定价覆盖（SKU）">
-          <span class="text-[var(--el-color-warning)] font-600">
-            {{ project.projectPriceSkuCount ?? 0 }}
-          </span>
         </el-descriptions-item>
         <el-descriptions-item label="结算方">
           {{ settlementPartyText }}
         </el-descriptions-item>
-        <el-descriptions-item label="商品类型" :span="3">
-          <template v-if="productTypeItems.length">
-            <el-tag
-              v-for="item in productTypeItems"
-              :key="item.id"
-              class="m-2px"
-              size="small"
-              type="success"
-            >
-              {{ item.name }}
-            </el-tag>
-          </template>
-          <span v-else>-</span>
+        <el-descriptions-item label="项目周期">
+          {{ periodText }}
+        </el-descriptions-item>
+        <el-descriptions-item label="分销商品SKU数">
+          {{ project.skuCount ?? 0 }}个
         </el-descriptions-item>
       </el-descriptions>
 
@@ -114,11 +87,6 @@
               <el-col :span="12">
                 <el-form-item label="项目状态">
                   {{ getDictLabel('supply_chain_project_status', project.status) || '-' }}
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="目录模式">
-                  {{ getDictLabel('supply_chain_catalog_mode', project.catalogMode) || '-' }}
                 </el-form-item>
               </el-col>
               <el-col :span="24">
@@ -210,7 +178,9 @@ const productTypeItems = computed(() => toProductTypeItems(project.value.product
 const settlementPartyText = computed(() => {
   if (project.value.settlementBuyerName) return project.value.settlementBuyerName
   if (project.value.settlementBuyerCode) return project.value.settlementBuyerCode
-  return getDictLabel('supply_chain_settlement_party_type', project.value.settlementPartyType) || '-'
+  return (
+    getDictLabel('supply_chain_settlement_party_type', project.value.settlementPartyType) || '-'
+  )
 })
 
 const getDetail = async () => {
