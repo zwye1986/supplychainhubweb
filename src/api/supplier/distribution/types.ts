@@ -147,8 +147,8 @@ export interface ProjectApplicationCredentials {
     keyVersion: number
     status: 'CURRENT' | 'GRACE' | 'REVOKED' | 'EXPIRED'
     maskedHint: string | null
-    validFrom: string
-    validTo: string | null
+    validFrom: number | string
+    validTo: number | string | null
   }>
 }
 
