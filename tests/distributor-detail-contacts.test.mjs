@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mountProductList, flushProductList } from './support/product-list-sfc-harness.mjs'
 
+// 日期展示沿用浏览器本地时区；固定为联调约定的上海时区，避免测试依赖执行机器设置。
+process.env.TZ = 'Asia/Shanghai'
+
 const emptyComponent = { __esModule: true, default: { render: () => null } }
 const mountDetail = (get) => mountProductList({ get }, undefined, {
   entryFile: 'views/supplier/distribution/distributor/detail/index.vue',
@@ -48,5 +51,60 @@ test('分销商详情刷新为无联系人时清除旧联系信息', async () =>
     await flushProductList()
     assert.deepEqual(view.components('ElTable')[0].props.data, [])
     assert.ok(!view.components('ElTableColumn')[0].text.includes('张三'))
+  } finally { view.unmount() }
+})
+
+test('分销商详情两处上级都展示直属名称而不是编码', async () => {
+  const view = mountDetail(async () => ({
+    buyerCode: 'BYR_CHILD',
+    parentBuyerCode: 'BYR_MIDDLE',
+    parentBuyerName: '直属二级分销商',
+    parentName: '旧名称不能覆盖接口名称'
+  }))
+  try {
+    await view.exposed.reload()
+    await flushProductList()
+    for (const component of ['ElDescriptionsItem', 'ElFormItem']) {
+      const item = view.components(component).find((item) => item.props.label === '上级分销商')
+      assert.equal(item.text.trim(), '直属二级分销商')
+    }
+  } finally { view.unmount() }
+})
+
+for (const [label, value] of [
+  ['毫秒时间戳', 1792488521812],
+  ['数字字符串', '1792488521812'],
+  ['日期字符串', '2026-10-20 17:28:41']
+]) {
+  test(`分销商详情两处合作开始时间都格式化${label}`, async () => {
+    const view = mountDetail(async () => ({ cooperationStartedAt: value }))
+    try {
+      await view.exposed.reload()
+      await flushProductList()
+      for (const component of ['ElDescriptionsItem', 'ElFormItem']) {
+        const item = view.components(component).find((item) => item.props.label === '合作开始时间')
+        assert.equal(item.text.trim(), '2026-10-20 17:28:41')
+      }
+    } finally { view.unmount() }
+  })
+}
+
+test('分销商详情刷新后缺失上级和空或无效日期显示占位，不残留上一条记录', async () => {
+  let detail = { parentBuyerName: '原上级', cooperationStartedAt: 1792488521812 }
+  const view = mountDetail(async () => detail)
+  try {
+    await view.exposed.reload()
+    await flushProductList()
+    for (const date of [null, '', '不是日期']) {
+      detail = { parentBuyerCode: 'BYR_MISSING', parentName: '旧兼容字段', cooperationStartedAt: date }
+      await view.exposed.reload()
+      await flushProductList()
+      for (const component of ['ElDescriptionsItem', 'ElFormItem']) {
+        for (const label of ['上级分销商', '合作开始时间']) {
+          const item = view.components(component).find((item) => item.props.label === label)
+          assert.equal(item.text.trim(), '-')
+        }
+      }
+    }
   } finally { view.unmount() }
 })

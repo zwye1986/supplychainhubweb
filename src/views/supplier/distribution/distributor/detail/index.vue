@@ -65,7 +65,7 @@
           {{ getDictLabel('supply_chain_distribution_level', distributionLevel) || '-' }}
         </el-descriptions-item>
         <el-descriptions-item label="上级分销商">
-          {{ displayText(distributor.parentBuyerCode) }}
+          {{ displayText(distributor.parentBuyerName) }}
         </el-descriptions-item>
         <el-descriptions-item label="合作模式">
           <template v-if="cooperationModes.length">
@@ -121,7 +121,7 @@
           {{ getDictLabel('supply_chain_supply_preference', distributor.supplyPreference) || '-' }}
         </el-descriptions-item>
         <el-descriptions-item label="合作开始时间">
-          {{ displayText(distributor.cooperationStartedAt || distributor.cooperationStartDate) }}
+          {{ formatNullableDate(distributor.cooperationStartedAt || distributor.cooperationStartDate) }}
         </el-descriptions-item>
       </el-descriptions>
 
@@ -170,7 +170,7 @@
               </el-col>
               <el-col :span="12">
                 <el-form-item label="上级分销商">
-                  {{ displayText(distributor.parentBuyerCode || distributor.parentName) }}
+                  {{ displayText(distributor.parentBuyerName) }}
                 </el-form-item>
               </el-col>
               <el-col :span="12">
@@ -249,7 +249,7 @@
               <el-col :span="12">
                 <el-form-item label="合作开始时间">
                   {{
-                    displayText(distributor.cooperationStartedAt || distributor.cooperationStartDate)
+                    formatNullableDate(distributor.cooperationStartedAt || distributor.cooperationStartDate)
                   }}
                 </el-form-item>
               </el-col>
@@ -385,6 +385,7 @@ import {
 } from '@/api/supplier/distribution'
 import { getDictLabel } from '@/utils/dict'
 import { formatCentsYuan } from '@/utils/money'
+import { formatNullableDate } from '@/utils/formatTime'
 import InvoiceInfo from './InvoiceInfo.vue'
 import ProjectList from './ProjectList.vue'
 import ProductList from './ProductList.vue'

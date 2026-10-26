@@ -775,7 +775,8 @@ export interface DistributorVO {
   cooperationMode?: string[]
   /** 上级分销商编码 */
   parentBuyerCode?: string
-  parentBuyerName?: string
+  /** 直属上级采购商标准名称，无上级或上级记录不存在时为空，仅展示 */
+  parentBuyerName?: string | null
   /** 分销商类型：ENTERPRISE / PERSONAL / PLATFORM */
   distributorType?: string
   /** @deprecated 使用 categories / categoryL1Ids */
@@ -807,7 +808,8 @@ export interface DistributorVO {
   integrationMethods?: string[]
   integrationModes?: string[]
   cooperationStartDate?: string
-  cooperationStartedAt?: string
+  /** 合作开始时间，响应为毫秒时间戳，兼容历史日期字符串 */
+  cooperationStartedAt?: number | string | null
   cooperationRemark?: string
   cooperationNote?: string
   bankName?: string
@@ -837,12 +839,15 @@ export interface BuyerDetail {
   buyerName?: string
   status?: string
   parentBuyerCode?: string
+  /** 直属上级采购商标准名称，无上级或上级记录不存在时为空，仅展示 */
+  parentBuyerName?: string | null
   distributionLevel?: number
   distributorType?: string
   supplyPreference?: string
   settlementMethod?: string
   settlementCycleDays?: number
-  cooperationStartedAt?: string
+  /** 合作开始时间，响应为毫秒时间戳，兼容历史日期字符串 */
+  cooperationStartedAt?: number | string | null
   cooperationNote?: string
   legalEntityName?: string
   creditCode?: string
