@@ -13,16 +13,11 @@
 - 切换订单、关闭详情和组件卸载使旧返回失格；重复点击不会重复提交，较早刷新不能覆盖较新读取。
 - 没有预留快照显示未知，不默认已释放。金额单位分，仅展示时转换为元；不顺带修复业务类型和供货模式缺口。
 
-## 无业务网络验证
+## 本地检查
 
 ```sh
-node --test tests/failure-closure.test.mjs
-node --test tests/*.test.mjs
 pnpm ts:check
 pnpm build:dev
-node node_modules/vite/bin/vite.js --config tests/fixtures/failure-closure.vite.mjs
 ```
-
-访问 `http://127.0.0.1:5199/tests/fixtures/failure-closure.html`。此 fixture 渲染真实 FailureClosurePanel 和 Element Plus，仅将 Case API 与权限模块替换为本地内存实现，没有真实业务请求。覆盖人工、核实中、可确认、供应商取消/平台失败；输入原因后可打开强确认弹窗，不会实际释放资金。
 
 2026-10-13 本地证据：定向真实 mapper/SFC 回归通过；全量既有 routing-scope 测试引用缺失文件失败；类型检查存在基线错误，构建通过。后端 `.amp/in/artifacts/huasheng-frontend-*` 保存完整记录及截图；真实后端联调、迁移和供应商查询未执行。
