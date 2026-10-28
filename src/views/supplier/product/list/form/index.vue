@@ -519,7 +519,8 @@
       ...defaultLimit(),
       skus: [createSku()]
     })
-    formRef.value?.resetFields()
+    // 数据已手动重置；resetFields 会按旧 SKU 下标回填初始值，生成多余规格行。
+    formRef.value?.clearValidate()
   }
 
   const addSku = () => {

@@ -485,17 +485,6 @@ export interface BuyerProductListItem {
   nextEvaluateAt?: string
 }
 
-/** 同步重算受理目录结果 */
-export interface AcceptanceCatalogRecalculateRespVO {
-  acceptanceListingNo?: string
-  publicationState?: string
-  availabilityStatus?: string
-  reason?: string
-  sourceBuyerPricingVersionId?: number
-  lastEvaluatedAt?: string
-  nextEvaluateAt?: string
-}
-
 /**
  * 选品/定价保存结果：保存维度与逐目录刷新维度分开；COMMITTED 仅在原保存代理确认提交后产生。
  * 与后端 tradecore.catalog.application.BuyerSelectionCatalogSaveRespVO 字段一一对应。

@@ -35,7 +35,7 @@
           {{ supplier.primaryContactMobile || '-' }}
         </el-descriptions-item>
         <el-descriptions-item label="合作商品数(SPU)">
-          {{ supplier.productCount ?? 0 }}
+          {{ supplier.spuCount ?? 0 }}
         </el-descriptions-item>
         <el-descriptions-item label="供货配置">
           {{ supplier.scopes?.length ?? 0 }}组

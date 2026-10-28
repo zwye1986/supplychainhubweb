@@ -364,6 +364,8 @@ export interface SupplierVO {
   supplierCode?: string
   /** 供应商标准名称 */
   supplierName?: string
+  /** 合作商品数（SPU） */
+  spuCount?: number
   /** 合作状态：ACTIVE / SUSPENDED / BLACKLIST */
   status?: string
   /** 可售品类；封闭枚举，name 可用字典 supply_chain_sellable_category 解析 */

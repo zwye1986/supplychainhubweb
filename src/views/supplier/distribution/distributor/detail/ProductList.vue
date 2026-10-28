@@ -39,27 +39,6 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="目录/供给状态" min-width="150">
-        <template #default="{ row }">
-          <div class="flex flex-col gap-4px">
-            <div class="flex items-center gap-6px">
-              <el-tag :type="getPublicationTagType(row)" size="small">
-                {{ getPublicationLabel(row) }}
-              </el-tag>
-              <el-tag :type="getAvailabilityTagType(row)" size="small" effect="plain">
-                {{ getAvailabilityLabel(row) }}
-              </el-tag>
-            </div>
-            <div
-              v-if="row.catalogRefreshReason"
-              class="text-11px text-gray-400 whitespace-normal leading-18px"
-              :title="row.catalogRefreshReason"
-            >
-              {{ getCatalogReasonLabel(row.catalogRefreshReason) }}
-            </div>
-          </div>
-        </template>
-      </el-table-column>
       <el-table-column label="类型/分类" min-width="160">
         <template #default="{ row }">
           {{ getProductTypeLabel(row) }}
@@ -75,14 +54,14 @@
           {{ formatBuyerDistributionRule(row) }}
         </template>
       </el-table-column>
-      <el-table-column label="是否含税" min-width="90">
-        <template #default="{ row }">
-          {{ getTaxIncludedLabel(row) }}
-        </template>
-      </el-table-column>
       <el-table-column label="分销价(元)" min-width="110" align="right">
         <template #default="{ row }">
           {{ formatCentsYuan(row.distPriceCents) }}
+        </template>
+      </el-table-column>
+      <el-table-column label="是否含税" min-width="90">
+        <template #default="{ row }">
+          {{ getTaxIncludedLabel(row) }}
         </template>
       </el-table-column>
       <el-table-column label="税率" min-width="90">
@@ -95,18 +74,9 @@
           {{ getTaxAmountLabel(row) }}
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="200" align="center" fixed="right">
+      <el-table-column label="操作" width="140" align="center" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openAdjust(row)">改价</el-button>
-          <el-button
-            v-if="row.managementMode === 'AUTO_SELECTION' || !row.managementMode"
-            link
-            type="primary"
-            :loading="recalculatingCode === row.buyerProductCode"
-            @click="handleRecalculate(row)"
-          >
-            刷新状态
-          </el-button>
           <el-button link type="danger" @click="handleDelete(row)">移除</el-button>
         </template>
       </el-table-column>
@@ -450,120 +420,6 @@ const handleDelete = async (row: BuyerProductListItem) => {
     message.success('移除成功')
     await getList()
   } catch {}
-}
-
-const recalculatingCode = ref<string | null>(null)
-
-const getPublicationLabel = (row: BuyerProductListItem) => {
-  switch (row.publicationState) {
-    case 'PUBLISHED':
-      return '已发布'
-    case 'DRAFT':
-      return '待发布'
-    case 'SUSPENDED':
-      return '已暂停'
-    case 'RETIRED':
-      return '已退役'
-    default:
-      return row.publicationState || '-'
-  }
-}
-
-const getPublicationTagType = (
-  row: BuyerProductListItem
-): 'success' | 'warning' | 'info' | 'danger' | 'primary' => {
-  switch (row.publicationState) {
-    case 'PUBLISHED':
-      return 'success'
-    case 'DRAFT':
-      return 'warning'
-    case 'SUSPENDED':
-      return 'danger'
-    case 'RETIRED':
-      return 'info'
-    default:
-      return 'info'
-  }
-}
-
-const getAvailabilityLabel = (row: BuyerProductListItem) => {
-  if (row.publicationState === 'SUSPENDED') return '暂停'
-  if (row.publicationState === 'RETIRED') return '退役'
-  switch (row.availabilityStatus) {
-    case 'AVAILABLE':
-      return '供给正常'
-    case 'UNAVAILABLE':
-      return '不可用'
-    case 'UNKNOWN':
-      return '供给待确认'
-    default:
-      return row.availabilityStatus || '未知'
-  }
-}
-
-// 仅解释目录层原因，不推导本项目实时授权；稳定诊断码保留在原 title 中。
-// 设计：docs/superpowers/specs/2026-10-12-catalog-source-freshness-correction-design.md §6。
-const getCatalogReasonLabel = (reason?: string) => {
-  switch (reason) {
-    case 'SOURCE_CHANGED':
-      return '定价来源已更新，需重新评估'
-    case 'PROJECTION_EXPIRED':
-      return '评估结果已过期，需获取最新状态'
-    case 'NOT_EVALUATED':
-      return '尚无有效供给评估'
-    case 'DEFERRED_PRICE':
-      return '分销定价尚未就绪'
-    case 'SUSPENDED':
-      return '目录已人工暂停'
-    case 'RETIRED':
-      return '目录已退役'
-    case 'BUYER_PRODUCT_REMOVED':
-      return '分销商品已移除'
-    case 'CONFIRMED':
-      return '供给条件已确认'
-    default:
-      return reason ? '供给条件尚未确认' : ''
-  }
-}
-
-const getAvailabilityTagType = (
-  row: BuyerProductListItem
-): 'success' | 'warning' | 'info' | 'danger' | 'primary' => {
-  switch (row.availabilityStatus) {
-    case 'AVAILABLE':
-      return 'success'
-    case 'UNAVAILABLE':
-      return 'danger'
-    case 'UNKNOWN':
-      return 'warning'
-    default:
-      return 'info'
-  }
-}
-
-const handleRecalculate = async (row: BuyerProductListItem) => {
-  const code = row.buyerProductCode || row.canonicalBuyerSkuCode
-  if (!props.buyerCode || !code) {
-    message.error('缺少分销商品编号，无法刷新状态')
-    return
-  }
-  recalculatingCode.value = code
-  try {
-    const res = await DistributorApi.recalculateAcceptanceCatalog(props.buyerCode, code)
-    // 刷新成功只代表目录发布与投影正常，不代替项目下单时的实时准入。
-    if (res?.publicationState === 'PUBLISHED' && res.availabilityStatus === 'AVAILABLE') {
-      message.success('受理目录状态已刷新')
-    } else {
-      message.warning(
-        `状态已刷新，目录尚未就绪：${res?.reason || res?.publicationState || '未知状态'}`
-      )
-    }
-    await getList()
-  } catch (err: any) {
-    message.error(err?.message || '刷新状态失败')
-  } finally {
-    recalculatingCode.value = null
-  }
 }
 
 watch(

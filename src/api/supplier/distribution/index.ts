@@ -4,7 +4,6 @@ import qs from 'qs'
 import { DistributorMockApi } from './mock'
 
 export type {
-  AcceptanceCatalogRecalculateRespVO,
   AddBuyerProductsReqVO,
   BuyerSelectionCatalogSaveRespVO,
   AddProjectProductsReqVO,
@@ -54,7 +53,6 @@ export type {
 export { toProductTypeCodes, toProductTypeItems, BUYER_PRICING_STATUSES } from './types'
 
 import type {
-  AcceptanceCatalogRecalculateRespVO,
   AddBuyerProductsReqVO,
   BuyerSelectionCatalogSaveRespVO,
   AddProjectProductsReqVO,
@@ -304,14 +302,6 @@ export const DistributorApi = {
     })
   },
 
-  /**
-   * 同步重算受理目录：POST /buyers/{buyerCode}/products/{buyerProductCode}/acceptance-catalog/recalculate
-   */
-  recalculateAcceptanceCatalog: async (buyerCode: string, buyerProductCode: string) => {
-    return await request.post<AcceptanceCatalogRecalculateRespVO>({
-      url: `/supply-chain/buyers/${buyerCode}/products/${buyerProductCode}/acceptance-catalog/recalculate`
-    })
-  },
 
   /** 项目选品等仍走 mock 的分销商品分页（按 distributorId） */
   getProductPage: async (params: any) => {

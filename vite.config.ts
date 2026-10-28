@@ -49,6 +49,8 @@ export default ({command, mode}: ConfigEnv): UserConfig => {
         // 项目使用的vite插件。 单独提取到build/vite/plugin中管理
         plugins: createVitePlugins(isBuild, env),
         css: {
+            // 限制样式编译并发，避免多核、低可用内存的机器创建过多 worker。
+            preprocessorMaxWorkers: 2,
             lightningcss: {
                 // Preserve legacy star-hack declarations by stripping invalid syntax during minification.
                 errorRecovery: true

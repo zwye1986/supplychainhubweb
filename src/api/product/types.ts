@@ -390,7 +390,8 @@ export type CategoryStatusValue = (typeof CATEGORY_STATUS)[keyof typeof CATEGORY
 
 /** 管理树查询（GET /supply-chain/categories/management-tree） */
 export interface CategoryListParam {
-  categoryName?: string
+  /** 分类编码或名称模糊搜索 */
+  keyword?: string
   status?: number
 }
 

@@ -171,6 +171,7 @@ export function mountProductList(http, confirm = async () => {}, options = {}) {
   )
   app.directive('loading', {})
   app.directive('hasPermi', (_el, binding) => permissions.push(binding.value))
+  for (const [key, value] of options.provides || []) app.provide(key, value)
   for (const name of [
     'ContentWrap',
     'Icon',
@@ -219,7 +220,7 @@ export function mountProductList(http, confirm = async () => {}, options = {}) {
     'UploadImg',
     'UploadImgs'
   ])
-    app.component(name, stub(name))
+    app.component(name, options.components?.[name] || stub(name))
   const container = { children: [] }
   const root = app.mount(container)
   const textContent = (node) =>

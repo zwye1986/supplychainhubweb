@@ -1,8 +1,8 @@
 <template>
   <ContentWrap>
     <el-form ref="queryFormRef" class="-mb-15px search-form" :model="queryParams" :inline="true" label-width="80px">
-      <el-form-item label="分类名称" prop="categoryName">
-        <el-input v-model="queryParams.categoryName" placeholder="分类名称或编码" maxlength="50" clearable @keyup.enter="handleQuery" />
+      <el-form-item label="分类名称" prop="keyword">
+        <el-input v-model="queryParams.keyword" placeholder="分类名称或编码" maxlength="50" clearable @keyup.enter="handleQuery" />
       </el-form-item>
       <el-form-item label="状态" prop="status">
         <el-select v-model="queryParams.status" clearable placeholder="全部">
@@ -66,7 +66,7 @@
   const queryFormRef = ref()
   const formRef = ref()
   const queryParams = reactive({
-    categoryName: undefined as string | undefined,
+    keyword: undefined as string | undefined,
     status: undefined as number | undefined
   })
 
@@ -74,7 +74,7 @@
     loading.value = true
     try {
       list.value = await ProductCategoryApi.getCategoryList({
-        categoryName: queryParams.categoryName?.trim() || undefined,
+        keyword: queryParams.keyword?.trim() || undefined,
         status: queryParams.status
       })
     } finally {
