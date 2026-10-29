@@ -32,9 +32,26 @@ export type SupplierValidTime =
   | { validTimeState: 'ABSENT' | 'NULL'; validTimeRaw?: null }
   | { validTimeState?: null; validTimeRaw?: null }
 
+/** 华昇协议卡型，不是订单的 VIRTUAL 等业务类型。后端七种卡型交付设计 §3。 */
+export enum SupplierCardType {
+  CODE_SECRET = 201,
+  SINGLE_CREDENTIAL = 202,
+  CODE_SECRET_CHECK = 203,
+  URL = 301,
+  URL_PASS = 302,
+  CODE_URL_PASS = 303,
+  CODE_URL = 304
+}
+
 export type OrderCardAssetView = {
   cardCode?: string
   cardSecret?: string
+  /** 供应商卡片数字 type，旧非华昇资产不虚构类型。 */
+  supplierCardType?: number
+  /** 203 的 crc 或 303 的 urlPass。 */
+  checkCode?: string
+  /** 303 的链接验证码；302 已通过 cardSecret 交付。 */
+  urlPass?: string
   validFrom?: string
   validUntil?: string
 } & SupplierValidTime
@@ -42,6 +59,9 @@ export type OrderCardAssetView = {
 export interface CardInfoVO {
   cardNo?: string
   password?: string
+  supplierCardType?: number
+  checkCode?: string
+  urlPass?: string
   expireTime?: string
 }
 

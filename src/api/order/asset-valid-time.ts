@@ -4,8 +4,9 @@ const NOT_PROVIDED = '供应商未提供'
 const INVALID_RESPONSE = '供应商有效期响应无效'
 
 /**
- * 授权资产到页面值的唯一映射：保留供应商原文与卡密，旧资产继续使用日期范围。
- * 设计：docs/superpowers/specs/2026-10-09-huasheng-type201-production-closure-design.md#72-task7授权查询与有效期展示契约。
+ * 授权资产到页面值的唯一映射：主值与附加凭证均原样透传，不从内容猜测卡型。
+ * 旧资产继续使用日期范围；链接仅作为文本交付，不访问供应商链接。
+ * 设计：后端 docs/superpowers/specs/2026-10-29-huasheng-seven-card-delivery-design.md#5-授权查询与管理端交付。
  */
 export function mapCardAsset(
   card: OrderCardAssetView,
@@ -32,5 +33,12 @@ export function mapCardAsset(
     default:
       throw new Error(INVALID_RESPONSE)
   }
-  return { cardNo: card.cardCode, password: card.cardSecret, expireTime }
+  return {
+    cardNo: card.cardCode,
+    password: card.cardSecret,
+    supplierCardType: card.supplierCardType,
+    checkCode: card.checkCode,
+    urlPass: card.urlPass,
+    expireTime
+  }
 }
