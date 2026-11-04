@@ -3,7 +3,7 @@
     <el-alert
       type="info"
       :closable="false"
-      title="配置供应商可供货的商品范围与供货规则。修改已有配置的商品类型或商品分类，将移除原配置对应的全部合作商品，需重新选品添加。"
+      title="配置供应商可供货的商品范围与供货规则。删除已有配置或修改其商品类型、商品分类，保存后将移除原配置对应的全部合作商品；重新添加相同配置也不会恢复，需重新选品添加，历史记录保留。"
     />
     <el-table class="mt-12px" :data="list" border :show-overflow-tooltip="true">
       <el-table-column label="可售品类" min-width="150">
@@ -347,10 +347,13 @@ const handleSave = async () => {
         original.productClassification !== row.productClassification)
     )
   })
-  if (changed) {
+  const deleted = originalRows.value.some(
+    (original) => original.id != null && !list.value.some((row) => row.id === original.id)
+  )
+  if (changed || deleted) {
     try {
       await message.confirm(
-        '商品类型或商品分类已变更，保存将移除原配置对应的全部合作商品；即使其他配置仍匹配也不会保留，需重新选品添加。是否继续？'
+        '已有配置已删除或商品类型、商品分类已变更，保存将移除原配置对应的全部合作商品；即使其他配置仍匹配也不会保留，重新添加相同配置也不会恢复，需重新选品添加，历史记录保留。是否继续？'
       )
     } catch {
       return
