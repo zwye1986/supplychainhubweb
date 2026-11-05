@@ -5,7 +5,7 @@
         <el-input v-model="queryParams.keyword" placeholder="请输入类型名称或类型编码" maxlength="100" clearable @keyup.enter="handleQuery" />
       </el-form-item>
       <el-form-item>
-        <el-button native-type="button" @click="handleQuery">
+        <el-button native-type="button" type="primary" @click="handleQuery">
           <Icon icon="ep:search" class="mr-5px" /> 搜索
         </el-button>
         <el-button native-type="button" @click="resetQuery">

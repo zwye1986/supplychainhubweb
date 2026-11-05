@@ -83,10 +83,10 @@
         </el-table-column>
         <el-table-column label="SKU编码" min-width="120">
           <template #default="{ row }">
-            <el-input v-model="row.skuCode" :disabled="row.readonlyCode" maxlength="11" :placeholder="skuCodeHint" />
+            <el-input v-model="row.skuCode" disabled maxlength="11" :placeholder="skuCodeHint" />
           </template>
         </el-table-column>
-        <el-table-column label="SKU状态（只读）" min-width="100">
+        <el-table-column label="SKU状态" min-width="100">
           <template #default="{ row }">{{ skuStatusLabel(row.persisted ? row.status : SKU_STATUS.DRAFT) }}</template>
         </el-table-column>
         <el-table-column label="市场价（元）" min-width="140" align="right">
@@ -128,9 +128,7 @@
                   @update:model-value="(val) => onFixedPriceChange(row, val)" />
               </div>
               <div class="text-12px text-gray-500">{{ formatSuggestFormula(row) }}</div>
-              <template
-                v-if="row.suggestedSalePriceRule.base === PRICE_RULE_BASE.SUPPLY_PRICE && row.suggestedSalePriceRule.mode === PRICE_RULE_MODE.CUSTOM"
-              >
+              <template v-if="row.suggestedSalePriceRule.base === PRICE_RULE_BASE.SUPPLY_PRICE && row.suggestedSalePriceRule.mode === PRICE_RULE_MODE.CUSTOM">
                 <div class="text-12px text-gray-500">
                   供应价：{{ row.supplyPrice == null ? '暂无有效供应价' : `${formatCentsYuan(row.supplyPrice)}元` }}
                 </div>
@@ -142,10 +140,8 @@
                 <div class="text-12px text-gray-500">
                   当前已保存建议价：{{ formatSuggestedSalePrice(row.savedSuggestedPrice) }}
                 </div>
-                <div
-                  v-if="row.savedSuggestedPrice.suggestedSalePriceRule?.base === PRICE_RULE_BASE.SUPPLY_PRICE && row.savedSuggestedPrice.suggestedSalePriceRule?.basePriceSnapshotCents != null"
-                  class="text-12px text-gray-500"
-                >
+                <div v-if="row.savedSuggestedPrice.suggestedSalePriceRule?.base === PRICE_RULE_BASE.SUPPLY_PRICE && row.savedSuggestedPrice.suggestedSalePriceRule?.basePriceSnapshotCents != null"
+                  class="text-12px text-gray-500">
                   本轮计算供应价：{{ formatCentsYuan(row.savedSuggestedPrice.suggestedSalePriceRule.basePriceSnapshotCents) }}元
                 </div>
                 <div v-if="formatSuggestedSalePriceHistory(row.savedSuggestedPrice)" class="text-12px text-gray-500">
@@ -167,13 +163,7 @@
         </el-table-column>
         <el-table-column label="操作" width="80" fixed="right" align="center">
           <template #default="{ $index }">
-            <el-button
-              link
-              type="danger"
-              :disabled="formData.skus.length <= 1 || skuDeleteBusy || formLoading"
-              :loading="skuDeleteIndex === $index"
-              @click="removeSku($index)"
-            >
+            <el-button link type="danger" :disabled="formData.skus.length <= 1 || skuDeleteBusy || formLoading" :loading="skuDeleteIndex === $index" @click="removeSku($index)">
               删除
             </el-button>
           </template>
@@ -211,25 +201,9 @@
     </template>
   </el-dialog>
 
-  <el-dialog
-    v-model="detailPicsDialogVisible"
-    :title="detailPicsDialogTitle"
-    width="680px"
-    append-to-body
-    destroy-on-close
-    :close-on-click-modal="!detailPicsUploading"
-    :close-on-press-escape="!detailPicsUploading"
-    :show-close="!detailPicsUploading"
-  >
-    <UploadImgs
-      v-if="detailPicsDialogVisible && detailPicsEditingSku"
-      v-model="detailPicsDraft"
-      :limit="5"
-      height="100px"
-      width="100px"
-      :drag="false"
-      @uploading="detailPicsUploading = $event"
-    />
+  <el-dialog v-model="detailPicsDialogVisible" :title="detailPicsDialogTitle" width="680px" append-to-body destroy-on-close :close-on-click-modal="!detailPicsUploading"
+    :close-on-press-escape="!detailPicsUploading" :show-close="!detailPicsUploading">
+    <UploadImgs v-if="detailPicsDialogVisible && detailPicsEditingSku" v-model="detailPicsDraft" :limit="5" height="100px" width="100px" :drag="false" @uploading="detailPicsUploading = $event" />
     <div v-if="detailPicsUploading" role="status" class="mt-12px text-13px text-blue-500">图片上传中，请等待全部上传成功后点击完成。</div>
     <template #footer>
       <el-button type="primary" :disabled="detailPicsUploading" :loading="detailPicsUploading" @click="confirmDetailPics">完成</el-button>
@@ -255,7 +229,10 @@
   import { getDictLabel, getStrDictOptions } from '@/utils/dict'
   import { skuStatusLabel, SKU_STATUS } from '@/utils/sku-shelf'
   import { centsToYuan, yuanToCents, formatCentsYuan } from '@/utils/money'
-  import { formatSuggestedSalePrice, formatSuggestedSalePriceHistory } from '../utils/suggested-sale-price'
+  import {
+    formatSuggestedSalePrice,
+    formatSuggestedSalePriceHistory
+  } from '../utils/suggested-sale-price'
 
   defineOptions({ name: 'ProductListForm' })
 
@@ -273,8 +250,9 @@
   // 字典负责标签；新规则仅允许市场价/供应价，过滤误配置的历史/未知值。
   // 设计见后端 docs/superpowers/specs/2026-10-19-suggested-sale-price-supply-base-design.md#7-前端与接口。
   const priceRuleBaseOptions = computed(() =>
-    getStrDictOptions(PRICE_RULE_BASE_DICT).filter((dict) =>
-      dict.value === PRICE_RULE_BASE.MARKET_PRICE || dict.value === PRICE_RULE_BASE.SUPPLY_PRICE
+    getStrDictOptions(PRICE_RULE_BASE_DICT).filter(
+      (dict) =>
+        dict.value === PRICE_RULE_BASE.MARKET_PRICE || dict.value === PRICE_RULE_BASE.SUPPLY_PRICE
     )
   )
   interface SkuFormItem {
@@ -350,7 +328,8 @@
   }
 
   const confirmDetailPics = () => {
-    if (!detailPicsDialogVisible.value || detailPicsUploading.value || !detailPicsEditingSku.value) return
+    if (!detailPicsDialogVisible.value || detailPicsUploading.value || !detailPicsEditingSku.value)
+      return
     detailPicsEditingSku.value.detailPics = [...detailPicsDraft.value]
     detailPicsDialogVisible.value = false
   }
@@ -360,9 +339,8 @@
   const toStatusDictValue = (status?: string | number | null) =>
     status == null || status === '' ? firstDictValue(PRODUCT_STATUS_DICT) : String(status)
 
-  const defaultPriceRuleBase = () => priceRuleBaseOptions.value.find(
-    (dict) => dict.value === PRICE_RULE_BASE.MARKET_PRICE
-  )?.value
+  const defaultPriceRuleBase = () =>
+    priceRuleBaseOptions.value.find((dict) => dict.value === PRICE_RULE_BASE.MARKET_PRICE)?.value
 
   const createPriceRule = (): SuggestedSalePriceRule => ({
     mode: PRICE_RULE_MODE.CUSTOM,
@@ -409,7 +387,7 @@
     const parentSegment = formData.codeScopeNo
       ? String(formData.codeScopeNo).padStart(3, '0')
       : /^SPU_([0-9]{3})$/.exec(formData.spuCode || '')?.[1]
-    return parentSegment ? `SKU_${parentSegment}_001；不填自动生成` : 'SKU_父段_001；不填自动生成'
+    return parentSegment ? `自动生成` : '自动生成'
   })
 
   const noLogistics = computed({
@@ -458,10 +436,14 @@
   const isUnchangedLegacyPriceRule = (sku: SkuFormItem) => {
     const original = sku.legacySuggestedSalePriceRule
     const rule = sku.suggestedSalePriceRule
-    return !!original && rule.mode === PRICE_RULE_MODE.CUSTOM &&
+    return (
+      !!original &&
+      rule.mode === PRICE_RULE_MODE.CUSTOM &&
       rule.base === PRICE_RULE_BASE.SUGGESTED_SALE_PRICE &&
-      rule.percentage === original.percentage && rule.operator === original.operator &&
+      rule.percentage === original.percentage &&
+      rule.operator === original.operator &&
       rule.operand === original.operand
+    )
   }
 
   const resetSuggestedPriceRule = (sku: SkuFormItem) => {
@@ -471,8 +453,10 @@
 
   const onAdjustModeChange = (sku: SkuFormItem) => {
     const rule = sku.suggestedSalePriceRule
-    if (rule.mode === PRICE_RULE_MODE.CUSTOM &&
-      !priceRuleBaseOptions.value.some((dict) => dict.value === rule.base)) {
+    if (
+      rule.mode === PRICE_RULE_MODE.CUSTOM &&
+      !priceRuleBaseOptions.value.some((dict) => dict.value === rule.base)
+    ) {
       sku.legacySuggestedSalePriceRule = undefined
       rule.base = defaultPriceRuleBase()
     }
@@ -580,7 +564,9 @@
       suggestedSalePriceUnavailableReason: sku.suggestedSalePriceUnavailableReason,
       lastValidSuggestedSalePrice: sku.lastValidSuggestedSalePrice,
       lastValidSuggestedSalePriceCalculatedAt: sku.lastValidSuggestedSalePriceCalculatedAt,
-      suggestedSalePriceRule: sku.suggestedSalePriceRule ? { ...sku.suggestedSalePriceRule } : undefined
+      suggestedSalePriceRule: sku.suggestedSalePriceRule
+        ? { ...sku.suggestedSalePriceRule }
+        : undefined
     },
     faceValue: centsToYuan(sku.faceValue) ?? 0,
     suggestedSalePriceRule: {
@@ -606,16 +592,18 @@
       marketPrice: yuanToCents(sku.marketPrice),
       faceValue: yuanToCents(sku.faceValue) ?? 0,
       skuInventory: sku.skuInventory ?? 0,
-      ...(isUnchangedLegacyPriceRule(sku) ? {} : {
-        suggestedSalePriceRule: {
-          mode: rule.mode,
-          base: rule.base,
-          percentage: rule.percentage,
-          operator: rule.operator,
-          operand: rule.operand,
-          fixedPriceCents: rule.fixedPriceCents
-        }
-      })
+      ...(isUnchangedLegacyPriceRule(sku)
+        ? {}
+        : {
+            suggestedSalePriceRule: {
+              mode: rule.mode,
+              base: rule.base,
+              percentage: rule.percentage,
+              operator: rule.operator,
+              operand: rule.operand,
+              fixedPriceCents: rule.fixedPriceCents
+            }
+          })
     }
   }
 
@@ -650,10 +638,11 @@
   const submitForm = async () => {
     if (skuDeleteBusy.value) return
     await formRef.value?.validate()
-    const invalidBaseIndex = formData.skus.findIndex((sku) =>
-      sku.suggestedSalePriceRule.mode === PRICE_RULE_MODE.CUSTOM &&
-      !isUnchangedLegacyPriceRule(sku) &&
-      !priceRuleBaseOptions.value.some((dict) => dict.value === sku.suggestedSalePriceRule.base)
+    const invalidBaseIndex = formData.skus.findIndex(
+      (sku) =>
+        sku.suggestedSalePriceRule.mode === PRICE_RULE_MODE.CUSTOM &&
+        !isUnchangedLegacyPriceRule(sku) &&
+        !priceRuleBaseOptions.value.some((dict) => dict.value === sku.suggestedSalePriceRule.base)
     )
     if (invalidBaseIndex >= 0) {
       message.warning(`第 ${invalidBaseIndex + 1} 个 SKU 请选择有效的基准价格来源`)

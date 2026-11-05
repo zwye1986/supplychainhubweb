@@ -168,13 +168,6 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="商品履约配置" min-width="130" align="center">
-        <template #default="{ row }">
-          <el-tag :type="getFulfillmentStatusType(row.fulfillmentStatus)" size="small">
-            {{ getFulfillmentStatusLabel(row.fulfillmentStatus) }}
-          </el-tag>
-        </template>
-      </el-table-column>
       <el-table-column label="操作" width="140" align="center" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openEdit(row)">改价</el-button>
@@ -627,11 +620,7 @@ import { bpToPercent, centsToYuan, formatCentsYuan, percentToBp, yuanToCents } f
 import { getDictLabel, getStrDictOptions } from '@/utils/dict'
 import type { FormInstance, FormRules } from 'element-plus'
 import ProductSelectDialog from './ProductSelectDialog.vue'
-import {
-  getFulfillmentStatusLabel,
-  getFulfillmentStatusType,
-  validateExternalSkuCode
-} from './utils/fulfillment'
+import { validateExternalSkuCode } from './utils/fulfillment'
 
 defineOptions({ name: 'SupplierProductList' })
 
