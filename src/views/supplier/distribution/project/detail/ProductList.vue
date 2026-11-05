@@ -274,9 +274,10 @@ const getTaxRateLabel = (row: ProjectListingListItem) => {
 }
 
 const formatProjectPriceRule = (row: ProjectListingListItem) => {
+  if (!hasProjectPrice(row) || row.projectPricingConfig?.distributionInherited !== false) return '-'
   const rule = row.projectPricingConfig?.distributionRule
   if (rule?.mode) return formatDistributionRule(rule)
-  return row.pricingRule || '-'
+  return '-'
 }
 
 const formatDistributionRule = (rule: ProjectFormulaRuleView) => {

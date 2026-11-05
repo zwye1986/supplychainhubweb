@@ -261,8 +261,8 @@ export interface ProjectListingListItem {
   suggestedSalePriceCents?: number
   /** 项目旧调价模式的 B 端平台基价，单位 CNY 分 */
   platformBasePriceCents?: number
-  /** 定价规则文案，未配置项目专属价时回显分销价规则 */
-  pricingRule?: string
+  /** 兼容空字段；专属规则只读取当前项目显式覆盖配置 */
+  pricingRule?: string | null
   /** 当前有效分销价，优先通用版本，单位 CNY 分 */
   distPriceCents?: number
   /** 是否含税 */
@@ -273,18 +273,18 @@ export interface ProjectListingListItem {
   /** 税额，单位 CNY 分 */
   taxAmountCents?: number
   taxAmount?: number
-  /** 当前版本为 L3 时的冻结单价，单位 CNY 分 */
+  /** 当前项目专属分销价；无通用版本的历史行兼容旧 L3，单位 CNY 分 */
   projectPriceCents?: number
   /** 不含税项目价，单位 CNY 分 */
   projectPriceExclusiveCents?: number
   projectPriceExclusive?: number
-  /** 当前冻结版本单价，单位 CNY 分 */
+  /** 有项目专属价时取项目价，否则取当前上级分销价，单位 CNY 分 */
   finalPriceCents?: number
-  /** 冻结版本结算层级：L1 / L2 / L3 */
+  /** 当前展示结算价来源层级：L1 / L2 / L3 */
   priceSource?: string
   /** 当前分销价来源主体名称：项目专属价为项目名，否则为项目关联分销商名 */
   priceSourceName?: string | null
-  /** 当前版本 settlement_price_level 是否 L3 */
+  /** 当前项目显式分销价覆盖；仅无通用版本时兼容旧 L3 */
   projectPriceCovered?: boolean
   /** 当前项目综合定价版本；无当前版本时为空 */
   projectPricingConfig?: ProjectPricingConfigView | null
