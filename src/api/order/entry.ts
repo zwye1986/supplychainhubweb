@@ -40,6 +40,8 @@ const projectPath = (code: string) => `${base}/${encodeURIComponent(code)}`
 
 /** 详见 docs/superpowers/specs/2026-10-14-admin-order-entry-design.md#3-http-契约（后端仓库）。 */
 export const OrderEntryApi = {
+  /** 后端仓库 docs/superpowers/specs/2026-11-13-order-number-prefix-design.md#3-管理端独立预分配-po。 */
+  generateOrderNo: () => request.post<string>({ url: `${base}/order-numbers` }),
   projects: (params: OrderEntryPageParams & { projectName?: string }) =>
     request.get<{ list: ProjectDetail[]; total: number }>({ url: base, params }),
   products: (code: string, params: OrderEntryPageParams) =>

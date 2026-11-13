@@ -101,7 +101,10 @@
         <div class="entry-inline">
           <el-input v-model="form.buyerOrderNo" aria-label="项目订单号" maxlength="128" />
           <el-button
-            :disabled="busy || unknownResult || receipt?.receiptStatus === 'PROCESSING'"
+            :disabled="
+              busy || orderNoLoading || unknownResult || receipt?.receiptStatus === 'PROCESSING'
+            "
+            :loading="orderNoLoading"
             @click="generateOrderNo"
             >重新生成</el-button
           >
@@ -211,6 +214,7 @@ const emit = defineEmits<{ success: [orderNo: string]; detail: [orderNo: string]
 const message = useMessage()
 const visible = ref(false)
 const busy = ref(false)
+const orderNoLoading = ref(false)
 const projectsLoading = ref(false)
 const productsLoading = ref(false)
 const candidateError = ref('')
@@ -247,6 +251,7 @@ const supportedSchema = computed(
 )
 const canSubmit = computed(
   () =>
+    !orderNoLoading.value &&
     !!form.projectCode &&
     !!form.platformSkuCode &&
     !!form.buyerOrderNo.trim() &&
@@ -272,6 +277,8 @@ const productLabel = (item: OrderEntryProduct) =>
   `${item.skuName || item.spuName || '-'}（${item.platformSkuCode || '缺少 SKU 编码'}）`
 let projectSequence = 0
 let productSequence = 0
+let orderNoSequence = 0
+let buyerOrderNoRevision = 0
 
 /** 候选查询按请求序号裁决，切项目或关闭后丢弃迟到响应，不保留旧项目目标。
  * 后端仓库 docs/superpowers/specs/2026-10-14-admin-order-entry-design.md#4-前端行为。
@@ -351,20 +358,52 @@ watch(
   },
   { flush: 'sync' }
 )
-watch(() => [form.buyerOrderNo, form.accountType, form.accountValue], clearReceipt, {
+watch(
+  () => form.buyerOrderNo,
+  () => {
+    ++buyerOrderNoRevision
+    clearReceipt()
+  },
+  { flush: 'sync' }
+)
+watch(() => [form.accountType, form.accountValue], clearReceipt, {
   flush: 'sync'
 })
-const generateOrderNo = () => {
-  if (busy.value || unknownResult.value || receipt.value?.receiptStatus === 'PROCESSING') return
-  form.buyerOrderNo = `ADMIN_${crypto.randomUUID()}`
+/** 请求序次隔离弹窗生命周期，编辑版本保护等待期间的手工输入（包括改回原值）。
+ * 后端仓库 docs/superpowers/specs/2026-11-13-order-number-prefix-design.md#3-管理端独立预分配-po。
+ */
+const generateOrderNo = async () => {
+  if (
+    busy.value ||
+    orderNoLoading.value ||
+    unknownResult.value ||
+    receipt.value?.receiptStatus === 'PROCESSING'
+  )
+    return
+  const sequence = ++orderNoSequence
+  const revision = buyerOrderNoRevision
+  orderNoLoading.value = true
+  try {
+    const orderNo = await OrderEntryApi.generateOrderNo()
+    if (sequence !== orderNoSequence || revision !== buyerOrderNoRevision) return
+    form.buyerOrderNo = orderNo
+  } catch {
+    if (sequence !== orderNoSequence) return
+    message.error('项目订单号生成失败，请重新生成或手工输入。')
+  } finally {
+    if (sequence === orderNoSequence) orderNoLoading.value = false
+  }
 }
 const open = () => {
   if (busy.value) return
+  ++orderNoSequence
+  orderNoLoading.value = false
   // 未知结果和处理中关闭再打开仍保留原号，防止无意创建第二单。
   if (!unknownResult.value && receipt.value?.receiptStatus !== 'PROCESSING') {
     form.projectCode = ''
     form.platformSkuCode = ''
     form.accountValue = ''
+    form.buyerOrderNo = ''
     clearReceipt()
     generateOrderNo()
     projectQuery.projectName = ''
@@ -378,6 +417,8 @@ const close = () => {
   visible.value = false
   ++projectSequence
   ++productSequence
+  ++orderNoSequence
+  orderNoLoading.value = false
   projectsLoading.value = false
   productsLoading.value = false
 }
@@ -389,6 +430,7 @@ const beforeClose = (done: () => void) => {
 onBeforeUnmount(() => {
   ++projectSequence
   ++productSequence
+  ++orderNoSequence
 })
 defineExpose({ open })
 
