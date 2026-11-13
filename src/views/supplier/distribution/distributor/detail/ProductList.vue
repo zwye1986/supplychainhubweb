@@ -28,15 +28,13 @@
       <el-table-column label="商品名称(SPU)" min-width="180">
         <template #default="{ row }">
           <div class="font-600">{{ row.spuName || '-' }}</div>
-          <div class="text-12px text-gray-500">{{ row.spuCode || '-' }}</div>
+          <ProductCodeCopy :code="row.spuCode" label="SPU" />
         </template>
       </el-table-column>
       <el-table-column label="SKU规格" min-width="190">
         <template #default="{ row }">
           <div>{{ row.skuName || '-' }}</div>
-          <div class="text-12px text-gray-500 whitespace-normal break-all leading-18px">
-            {{ row.platformSkuCode || '-' }}
-          </div>
+          <ProductCodeCopy :code="row.platformSkuCode" label="SKU" />
         </template>
       </el-table-column>
       <el-table-column label="类型/分类" min-width="160">
@@ -140,6 +138,7 @@ import {
 import { DICT_TYPE, getDictLabel } from '@/utils/dict'
 import { formatCentsYuan } from '@/utils/money'
 import { confirmPricingRisk, notifySavedPricing } from '@/utils/pricing-risk'
+import ProductCodeCopy from '../../components/ProductCodeCopy.vue'
 import DistributionPriceForm from './DistributionPriceForm.vue'
 import {
   createEmptyDistPrice,
