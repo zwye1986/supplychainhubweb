@@ -1,15 +1,29 @@
 import request from '@/config/axios'
 import qs from 'qs'
-import type { RouteRulePageParam, RouteRuleStatus, RouteRuleVO } from './types'
+import type {
+  RouteRuleDetailVO,
+  RouteRulePageParam,
+  RouteRuleStatus,
+  RouteRuleVO,
+  RoutingProductOptionsParam,
+  RoutingProductVO,
+  RoutingRuleProductsParam,
+  RoutingRuleProductsVO
+} from './types'
 
 export type {
   RouteMode,
   RoutePriorityVO,
+  RouteRuleDetailVO,
   RouteRulePageParam,
   RouteRuleStatus,
   RouteRuleVO,
   RouteStrategy,
   RouteWeightVO,
+  RoutingProductOptionsParam,
+  RoutingProductVO,
+  RoutingRuleProductsParam,
+  RoutingRuleProductsVO,
   ScopeMode
 } from './types'
 
@@ -24,6 +38,7 @@ const buildPageQuery = (params: RouteRulePageParam) => {
     pageSize: params.pageSize || 10
   }
   if (params.name?.trim()) query.name = params.name.trim()
+  if (params.routeMode) query.routeMode = params.routeMode
   const distributorCodes = compactList(params.distributorCodes)
   if (distributorCodes) query.distributorCodes = distributorCodes
   const projectCodes = compactList(params.projectCodes)
@@ -44,8 +59,9 @@ const serializeQuery = (query: Record<string, unknown>) =>
   qs.stringify(query, { arrayFormat: 'repeat', skipNulls: true, allowDots: true })
 
 /** 保存时只提交接口字段，名称类回显字段由服务端返回 */
-const toSaveBody = (data: RouteRuleVO) => ({
+const toSaveBody = (data: RouteRuleDetailVO) => ({
   name: data.name?.trim(),
+  skuCodes: data.skuCodes,
   distributorMode: data.distributorMode,
   distributorCodes: data.distributorCodes || [],
   projectMode: data.projectMode,
@@ -53,7 +69,7 @@ const toSaveBody = (data: RouteRuleVO) => ({
   productTypeMode: data.productTypeMode,
   productTypeCodes: data.productTypeCodes || [],
   routeMode: data.routeMode,
-  supplierMode: data.supplierMode,
+  supplierMode: data.routeMode === 'FIXED' ? 'SPECIFIED' : data.supplierMode,
   supplierCodes:
     data.routeMode === 'FIXED'
       ? data.primarySupplierCode
@@ -73,6 +89,29 @@ const toSaveBody = (data: RouteRuleVO) => ({
 })
 
 export const RoutingApi = {
+  /** 查询可配置 SKU 目录；配置资格不代表当前可履约。 */
+  getProductOptions: async (params: RoutingProductOptionsParam) => {
+    return await request.get<{ list: RoutingProductVO[]; total: number }>({
+      url: '/supply-chain/routing-rules/product-options',
+      params: {
+        pageNo: params.pageNo || 1,
+        pageSize: params.pageSize || 20,
+        distributorCodes: compactList(params.distributorCodes),
+        projectCodes: compactList(params.projectCodes),
+        productTypeCodes: compactList(params.productTypeCodes),
+        keyword: params.keyword?.trim() || undefined
+      },
+      paramsSerializer: serializeQuery
+    })
+  },
+  /** 固定版本关联集合；展示字段为当前商品投影，不是历史快照。 */
+  getProducts: async (ruleCode: string, params: RoutingRuleProductsParam) => {
+    return await request.get<RoutingRuleProductsVO>({
+      url: `/supply-chain/routing-rules/${encodeURIComponent(ruleCode)}/products`,
+      params: { ...params, pageNo: params.pageNo || 1, pageSize: params.pageSize || 20 },
+      paramsSerializer: serializeQuery
+    })
+  },
   /** 分页查询当前生效的标准商品路由规则 */
   getPage: async (params: RouteRulePageParam) => {
     return await request.get<{ list: RouteRuleVO[]; total: number }>({
@@ -83,20 +122,20 @@ export const RoutingApi = {
   },
   /** 查询当前生效版本内的一条规则 */
   get: async (ruleCode: string) => {
-    return await request.get<RouteRuleVO>({
+    return await request.get<RouteRuleDetailVO>({
       url: `/supply-chain/routing-rules/${encodeURIComponent(ruleCode)}`
     })
   },
   /** 新增路由规则，忽略 body.ruleCode */
-  create: async (data: RouteRuleVO) => {
-    return await request.post<RouteRuleVO>({
+  create: async (data: RouteRuleDetailVO) => {
+    return await request.post<RouteRuleDetailVO>({
       url: '/supply-chain/routing-rules',
       data: toSaveBody(data)
     })
   },
   /** 编辑路由规则，ruleCode 须与路径一致 */
-  update: async (ruleCode: string, data: RouteRuleVO) => {
-    return await request.put<RouteRuleVO>({
+  update: async (ruleCode: string, data: RouteRuleDetailVO) => {
+    return await request.put<RouteRuleDetailVO>({
       url: `/supply-chain/routing-rules/${encodeURIComponent(ruleCode)}`,
       data: { ...toSaveBody(data), ruleCode }
     })

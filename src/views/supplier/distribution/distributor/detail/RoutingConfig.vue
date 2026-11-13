@@ -1,7 +1,14 @@
 <template>
   <div v-loading="loading" class="routing-config">
-    <div class="routing-config__title">生效路由规则</div>
-    <el-empty v-if="!loading && !list.length" description="暂无命中该分销商的启用路由规则" :image-size="80" />
+    <div class="routing-config__title">路由适用配置</div>
+    <el-alert class="mb-12px" type="info" :closable="false">
+      当前列表为启用路由规则的适用配置，不代表某笔订单的唯一最终命中结果。
+    </el-alert>
+    <el-alert v-if="loadFailed" type="error" :closable="false">
+      路由配置加载失败，请重试。
+      <el-button link type="primary" :loading="loading" @click="getList">重试</el-button>
+    </el-alert>
+    <el-empty v-else-if="!loading && !list.length" description="暂无适用配置" :image-size="80" />
     <div v-else class="routing-config__table">
       <el-table :data="list" row-key="ruleCode" :show-overflow-tooltip="true">
         <el-table-column label="规则名称" min-width="180">
@@ -19,7 +26,12 @@
         </el-table-column>
         <el-table-column label="适用分销商" min-width="160">
           <template #default="{ row }">
-            {{ formatScope(row.distributorMode, row.distributorNames) }}
+            {{ formatDistributorScope(row) }}
+          </template>
+        </el-table-column>
+        <el-table-column label="适用商品" min-width="140">
+          <template #default="{ row }">
+            {{ row.productMode === 'ALL' ? '全部商品' : `${row.productCount}个商品` }}
           </template>
         </el-table-column>
         <el-table-column label="路由模式" min-width="120">
@@ -29,23 +41,32 @@
         </el-table-column>
         <el-table-column label="稳定" width="80" align="center">
           <template #default="{ row }">
-            <span class="rank-dot">{{ strategyRank(row, 'STABLE') }}</span>
+            <span v-if="row.routeMode === 'AUTO'" class="rank-dot">{{
+              strategyRank(row, 'STABLE')
+            }}</span>
+            <span v-else>-</span>
           </template>
         </el-table-column>
         <el-table-column label="价格" width="80" align="center">
           <template #default="{ row }">
-            <span class="rank-dot">{{ strategyRank(row, 'PRICE') }}</span>
+            <span v-if="row.routeMode === 'AUTO'" class="rank-dot">{{
+              strategyRank(row, 'PRICE')
+            }}</span>
+            <span v-else>-</span>
           </template>
         </el-table-column>
         <el-table-column label="综合" width="80" align="center">
           <template #default="{ row }">
-            <span class="rank-dot">{{ strategyRank(row, 'COMPOSITE') }}</span>
+            <span v-if="row.routeMode === 'AUTO'" class="rank-dot">{{
+              strategyRank(row, 'COMPOSITE')
+            }}</span>
+            <span v-else>-</span>
           </template>
         </el-table-column>
-        </el-table>
+      </el-table>
     </div>
     <Pagination
-      v-if="total > queryParams.pageSize"
+      v-if="!loadFailed && total > queryParams.pageSize"
       v-model:page="queryParams.pageNo"
       v-model:limit="queryParams.pageSize"
       :total="total"
@@ -61,10 +82,12 @@ import { getDictLabel } from '@/utils/dict'
 defineOptions({ name: 'DistributorRoutingConfig' })
 
 const props = defineProps<{
-  buyerCode: string
+  buyerCode?: string
+  projectCode?: string
 }>()
 
 const loading = ref(false)
+const loadFailed = ref(false)
 const list = ref<RouteRuleVO[]>([])
 const total = ref(0)
 const queryParams = reactive({
@@ -77,13 +100,24 @@ const formatScope = (mode?: string, names?: string[]) => {
   return names?.length ? names.join('、') : '全部'
 }
 
+// 按编码定位名称，避免多分销商规则在当前分销商详情中展开其他主体。
+// 见后端 docs/superpowers/specs/2026-11-09-routing-sku-configuration-detailed-design.md §9。
+const formatDistributorScope = (row: RouteRuleVO) => {
+  if (row.distributorMode !== 'SPECIFIED' || !props.buyerCode) {
+    return formatScope(row.distributorMode, row.distributorNames)
+  }
+  const index = (row.distributorCodes || []).indexOf(props.buyerCode)
+  return index >= 0 ? row.distributorNames?.[index] || props.buyerCode : '-'
+}
+
 const strategyRank = (row: RouteRuleVO, strategy: RouteStrategy) => {
   const index = (row.priorities || []).findIndex((item) => item.strategy === strategy)
   return index >= 0 ? index + 1 : '-'
 }
 
 const getList = async () => {
-  if (!props.buyerCode) {
+  loadFailed.value = false
+  if (!props.buyerCode && !props.projectCode) {
     list.value = []
     total.value = 0
     return
@@ -93,12 +127,15 @@ const getList = async () => {
     const data = await RoutingApi.getPage({
       pageNo: queryParams.pageNo,
       pageSize: queryParams.pageSize,
-      distributorCodes: [props.buyerCode],
+      ...(props.projectCode
+        ? { projectCodes: [props.projectCode] }
+        : { distributorCodes: [props.buyerCode!] }),
       status: 'ENABLED'
     })
     list.value = (data.list || []).filter((item) => item.status === 'ENABLED')
     total.value = data.total || 0
   } catch {
+    loadFailed.value = true
     list.value = []
     total.value = 0
   } finally {
@@ -107,7 +144,7 @@ const getList = async () => {
 }
 
 watch(
-  () => props.buyerCode,
+  () => [props.buyerCode, props.projectCode],
   () => {
     queryParams.pageNo = 1
     getList()
