@@ -90,6 +90,7 @@
         :key="`${orderNo}-${index}`"
         :summary="summary"
         @changed="load"
+        @open-supplier="open"
       />
 
       <div class="mb-8px font-600">包裹信息</div>

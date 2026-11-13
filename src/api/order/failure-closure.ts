@@ -22,14 +22,42 @@ export interface CaseDetail extends FailureClosure {
   reasonCode?: string
   orderNo: string
   bOrderNo: string
+  /** 源尝试冻结身份，非当前供给配置。 */
+  sourceSupplierId?: number | null
+  sourceOfferId?: number | null
+  sourceOfferVersionId?: number | null
+  sourceConnectorVersionId?: number | null
+  quantity?: number | null
+  /** 平台单原冻结结算金额（分），不等于剩余资金预留。 */
+  buyerSettlementAmount?: number | null
   latestActionNo?: string
   latestActionStatus?: string
   latestVerifyConclusion?: string
   canVerify: boolean
   canConfirmFailure: boolean
+  canManualFail: boolean
+  canRefulfillSameSupplier: boolean
+  canRefulfillReroute: boolean
+  manualFailUnavailableReason?: string
+  refulfillSameSupplierUnavailableReason?: string
+  refulfillRerouteUnavailableReason?: string
 }
 export interface CaseAction {
   actionNo: string
+  commandType?: string
+  bOrderId?: number
+  operationNo?: string
+  targetBOrderId?: number
+  targetBOrderNo?: string
+  targetSupplierId?: number | null
+  targetBillno?: string
+  targetOperationNo?: string
+  targetRoutingRoundId?: number
+  resolutionSource?: string
+  resolutionSnapshotJson?: string
+  completedAt?: string
+  requestReason?: string
+  actorId?: number
   executionStatus: string
   verifyConclusion?: string
   externalSupplierStatus?: string
@@ -46,9 +74,26 @@ export interface CaseCommand {
   reason: string
   verifyActionNo?: string
 }
+/** 线下命令不接受在线核实引用或客户端指定的资金、供应商、操作人。 */
+export type ManualCaseCommand = Omit<CaseCommand, 'verifyActionNo'>
+export type RefulfillMode = 'SAME_SUPPLIER' | 'REROUTE'
+export interface CaseActionPage {
+  list: CaseAction[]
+  total: number
+}
 const path = (caseNo: string) => `/supply-chain/fulfillment-cases/${encodeURIComponent(caseNo)}`
 export const CaseApi = {
   detail: (caseNo: string): Promise<CaseDetail> => request.get({ url: path(caseNo) }),
+  actions: (
+    caseNo: string,
+    params: { pageNo: number; pageSize: number }
+  ): Promise<CaseActionPage> => request.get({ url: `${path(caseNo)}/actions`, params }),
+  manualFailure: (caseNo: string, data: ManualCaseCommand): Promise<CaseAction> =>
+    request.post({ url: `${path(caseNo)}/manual-failure`, data }),
+  refulfill: (
+    caseNo: string,
+    data: ManualCaseCommand & { mode: RefulfillMode }
+  ): Promise<CaseAction> => request.post({ url: `${path(caseNo)}/refulfill`, data }),
   action: (caseNo: string, actionNo: string): Promise<CaseAction> =>
     request.get({ url: `${path(caseNo)}/actions/${encodeURIComponent(actionNo)}` }),
   verify: (caseNo: string, data: CaseCommand): Promise<CaseAction> =>
