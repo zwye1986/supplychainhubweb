@@ -8,7 +8,7 @@
       label-width="110px"
     >
       <el-form-item label="规则名称" prop="name">
-        <el-input v-model="queryParams.name" maxlength="50" placeholder="请输入规则名称" clearable @keyup.enter="handleQuery" />
+        <el-input v-model="queryParams.name" maxlength="128" placeholder="请输入规则名称" clearable @keyup.enter="handleQuery" />
       </el-form-item>
       <el-form-item label="适用分销商" prop="distributorCodes">
         <el-select
@@ -49,6 +49,16 @@
           <el-option v-for="item in supplierOptions" :key="item.code" :label="item.name" :value="item.code" />
         </el-select>
       </el-form-item>
+      <el-form-item label="路由模式" prop="routeMode">
+        <el-select v-model="queryParams.routeMode" clearable placeholder="请选择路由模式">
+          <el-option
+            v-for="dict in getStrDictOptions('supply_chain_routing_mode')"
+            :key="dict.value"
+            :label="dict.label"
+            :value="dict.value"
+          />
+        </el-select>
+      </el-form-item>
       <el-form-item label="状态" prop="status">
         <el-select v-model="queryParams.status" clearable placeholder="请选择状态">
           <el-option
@@ -76,7 +86,7 @@
           :default-time="[new Date('1 00:00:00'), new Date('1 23:59:59')]"
           v-model="updateRange"
           type="datetimerange"
-          value-format="YYYY-MM-DD HH:mm:ss"
+          value-format="YYYY-MM-DD[T]HH:mm:ss"
           start-placeholder="开始时间"
           end-placeholder="结束时间"
           clearable
@@ -111,6 +121,13 @@
       </el-table-column>
       <el-table-column label="适用商品类型" min-width="150">
         <template #default="{ row }">{{ formatScope(row.productTypeMode, row.productTypeNames, '全部类型') }}</template>
+      </el-table-column>
+      <el-table-column label="适用商品" width="110">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="productsDialogRef?.open(row)">
+            {{ row.productMode === 'SPECIFIED' ? '查看商品' : '全部' }}
+          </el-button>
+        </template>
       </el-table-column>
       <el-table-column label="路由模式" min-width="110">
         <template #default="{ row }">{{ getDictLabel('supply_chain_routing_mode', row.routeMode) }}</template>
@@ -171,16 +188,18 @@
       @pagination="getList"
     />
   </ContentWrap>
-  <RuleForm ref="formRef" @success="handleFormSuccess" />
+  <RuleProductsDialog ref="productsDialogRef" />
+  <RuleForm ref="formRef" @success="getList" />
 </template>
 
 <script lang="ts" setup>
-import { RoutingApi, RouteRuleVO, RouteStrategy } from '@/api/routing'
+import { RoutingApi, RouteRulePageParam, RouteRuleVO, RouteStrategy } from '@/api/routing'
 import { DistributorApi, ProjectApi } from '@/api/supplier/distribution'
 import { SupplierApi } from '@/api/supplier/manage'
 import { getSimpleUserList } from '@/api/system/user'
 import { getDictLabel, getStrDictOptions } from '@/utils/dict'
 import RuleForm from './RuleForm.vue'
+import RuleProductsDialog from './RuleProductsDialog.vue'
 
 defineOptions({ name: 'RoutingRule' })
 
@@ -204,23 +223,25 @@ const loading = ref(false)
 const list = ref<RouteRuleVO[]>([])
 const total = ref(0)
 const formRef = ref()
+const productsDialogRef = ref<InstanceType<typeof RuleProductsDialog>>()
 const queryFormRef = ref()
 const distributorOptions = ref<CodeNameOption[]>([])
 const projectOptions = ref<CodeNameOption[]>([])
 const supplierOptions = ref<CodeNameOption[]>([])
 const userOptions = ref<UserOption[]>([])
-const queryParams = reactive({
+const queryParams = reactive<RouteRulePageParam & { pageNo: number; pageSize: number }>({
   pageNo: 1,
   pageSize: 10,
-  name: undefined as string | undefined,
-  distributorCodes: [] as string[],
-  projectCodes: [] as string[],
-  productTypeCodes: [] as string[],
-  supplierCodes: [] as string[],
-  status: undefined as RouteRuleVO['status'] | undefined,
-  updaters: [] as string[],
-  updateFrom: undefined as string | undefined,
-  updateTo: undefined as string | undefined
+  name: undefined,
+  distributorCodes: [],
+  projectCodes: [],
+  productTypeCodes: [],
+  supplierCodes: [],
+  routeMode: undefined,
+  status: undefined,
+  updaters: [],
+  updateFrom: undefined,
+  updateTo: undefined
 })
 const updateRange = computed<string[]>({
   get: () =>
@@ -280,14 +301,17 @@ const loadOptions = async () => {
     .filter((item) => item.id)
 }
 
+let listRequestId = 0
 const getList = async () => {
+  const requestId = ++listRequestId
   loading.value = true
   try {
     const data = await RoutingApi.getPage(queryParams)
+    if (requestId !== listRequestId) return
     list.value = (data.list || []).map(normalizeRule)
     total.value = data.total || 0
   } finally {
-    loading.value = false
+    if (requestId === listRequestId) loading.value = false
   }
 }
 
@@ -305,18 +329,10 @@ const resetQuery = () => {
 
 const openForm = (ruleCode?: string) => formRef.value.open(ruleCode)
 
-const handleFormSuccess = async (saved?: RouteRuleVO) => {
-  await getList()
-  if (!saved?.ruleCode) return
-  list.value = list.value.map((row) =>
-    row.ruleCode === saved.ruleCode ? normalizeRule({ ...row, ...saved }) : row
-  )
-}
-
 const handleDelete = async (row: RouteRuleVO) => {
   try {
     await message.confirm(`确认删除路由规则「${row.name}」？`)
-    await RoutingApi.delete(row.ruleCode)
+    if (!(await RoutingApi.delete(row.ruleCode))) throw new Error('删除路由规则失败')
     message.success('删除成功')
     getList()
   } catch (error: any) {

@@ -1,7 +1,11 @@
 <template>
   <div v-loading="loading" class="routing-config">
     <div class="routing-config__title">生效路由规则</div>
-    <el-empty v-if="!loading && !list.length" description="暂无命中该分销商的启用路由规则" :image-size="80" />
+    <el-empty
+      v-if="!loading && !list.length"
+      :description="projectCode ? '暂无命中该项目的启用路由规则' : '暂无命中该分销商的启用路由规则'"
+      :image-size="80"
+    />
     <div v-else class="routing-config__table">
       <el-table :data="list" row-key="ruleCode" :show-overflow-tooltip="true">
         <el-table-column label="规则名称" min-width="180">
@@ -17,9 +21,21 @@
             {{ formatScope(row.productTypeMode, row.productTypeNames) }}
           </template>
         </el-table-column>
+        <el-table-column label="适用商品" width="110">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="productsDialogRef?.open(row)">
+              {{ row.productMode === 'SPECIFIED' ? '查看商品' : '全部' }}
+            </el-button>
+          </template>
+        </el-table-column>
         <el-table-column label="适用分销商" min-width="160">
           <template #default="{ row }">
             {{ formatScope(row.distributorMode, row.distributorNames) }}
+          </template>
+        </el-table-column>
+        <el-table-column v-if="projectCode" label="适用项目" min-width="140">
+          <template #default="{ row }">
+            {{ formatScope(row.projectMode, row.projectNames?.length ? row.projectNames : row.projectCodes) }}
           </template>
         </el-table-column>
         <el-table-column label="路由模式" min-width="120">
@@ -42,7 +58,7 @@
             <span class="rank-dot">{{ strategyRank(row, 'COMPOSITE') }}</span>
           </template>
         </el-table-column>
-        </el-table>
+      </el-table>
     </div>
     <Pagination
       v-if="total > queryParams.pageSize"
@@ -51,22 +67,26 @@
       :total="total"
       @pagination="getList"
     />
+    <RuleProductsDialog ref="productsDialogRef" />
   </div>
 </template>
 
 <script lang="ts" setup>
 import { RoutingApi, type RouteRuleVO, type RouteStrategy } from '@/api/routing'
 import { getDictLabel } from '@/utils/dict'
+import RuleProductsDialog from '@/views/supplier/routing/rule/RuleProductsDialog.vue'
 
-defineOptions({ name: 'DistributorRoutingConfig' })
+defineOptions({ name: 'DistributionRoutingConfig' })
 
 const props = defineProps<{
-  buyerCode: string
+  buyerCode?: string
+  projectCode?: string
 }>()
 
 const loading = ref(false)
 const list = ref<RouteRuleVO[]>([])
 const total = ref(0)
+const productsDialogRef = ref<InstanceType<typeof RuleProductsDialog>>()
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 10
@@ -82,33 +102,39 @@ const strategyRank = (row: RouteRuleVO, strategy: RouteStrategy) => {
   return index >= 0 ? index + 1 : '-'
 }
 
+let requestId = 0
 const getList = async () => {
-  if (!props.buyerCode) {
-    list.value = []
-    total.value = 0
-    return
-  }
+  const { buyerCode, projectCode } = props
+  if (!buyerCode && !projectCode) return
+  const currentRequest = ++requestId
   loading.value = true
   try {
     const data = await RoutingApi.getPage({
       pageNo: queryParams.pageNo,
       pageSize: queryParams.pageSize,
-      distributorCodes: [props.buyerCode],
+      distributorCodes: buyerCode ? [buyerCode] : undefined,
+      projectCodes: projectCode ? [projectCode] : undefined,
       status: 'ENABLED'
     })
+    if (currentRequest !== requestId) return
     list.value = (data.list || []).filter((item) => item.status === 'ENABLED')
     total.value = data.total || 0
   } catch {
+    if (currentRequest !== requestId) return
     list.value = []
     total.value = 0
   } finally {
-    loading.value = false
+    if (currentRequest === requestId) loading.value = false
   }
 }
 
 watch(
-  () => props.buyerCode,
+  () => [props.buyerCode, props.projectCode] as const,
   () => {
+    ++requestId
+    list.value = []
+    total.value = 0
+    loading.value = false
     queryParams.pageNo = 1
     getList()
   },

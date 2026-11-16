@@ -10,25 +10,38 @@
       <el-form-item label="规则名称" prop="name">
         <el-input
           v-model="formData.name"
-          maxlength="50"
+          maxlength="128"
           :disabled="formData.protectedRule"
           placeholder="请输入规则名称"
           clearable
         />
       </el-form-item>
       <el-form-item label="适用分销商">
-        <DistributorSelect v-model="formData.distributorCodes" placeholder="请选择" />
+        <DistributorSelect v-model="formData.distributorCodes" :disabled="formData.protectedRule" placeholder="请选择" />
       </el-form-item>
       <el-form-item label="适用项目">
-        <ProjectSelect v-model="formData.projectCodes" placeholder="请选择" />
+        <ProjectSelect v-model="formData.projectCodes" :disabled="formData.protectedRule" placeholder="请选择" />
       </el-form-item>
       <el-form-item label="适用商品类型">
-        <ProductType v-model="formData.productTypeCodes" placeholder="全部" />
+        <ProductType v-model="formData.productTypeCodes" :disabled="formData.protectedRule" placeholder="全部" />
+      </el-form-item>
+      <el-form-item label="适用商品" :required="!formData.protectedRule">
+        <el-button v-if="formData.protectedRule" link type="primary" @click="allProductsDialogRef?.open(formData)">
+          全部
+        </el-button>
+        <template v-else>
+          <el-button link type="primary" @click="productPickerRef?.open(selectedProducts, productScope)">
+            <Icon icon="ep:plus" class="mr-4px" /> 新增商品
+          </el-button>
+          <el-button link type="primary" @click="openSelectedProducts">
+            查看已选商品（{{ selectedProducts.length }}）
+          </el-button>
+        </template>
       </el-form-item>
 
       <el-divider content-position="left">路由模式与供应商设置</el-divider>
       <el-form-item label="路由模式" prop="routeMode">
-        <el-radio-group v-model="formData.routeMode">
+        <el-radio-group v-model="formData.routeMode" :disabled="formData.protectedRule">
           <el-radio
             v-for="dict in getStrDictOptions('supply_chain_routing_mode')"
             :key="dict.value"
@@ -40,12 +53,12 @@
       </el-form-item>
       <el-form-item v-if="formData.routeMode === 'AUTO'" label="适用供应商" required>
         <div class="w-full">
-          <el-radio-group v-model="formData.supplierMode">
+          <el-radio-group v-model="formData.supplierMode" :disabled="formData.protectedRule">
             <el-radio value="ALL">全部</el-radio>
             <el-radio value="SPECIFIED">指定供应商</el-radio>
           </el-radio-group>
           <div v-if="formData.supplierMode === 'SPECIFIED'" class="mt-8px">
-            <el-button link type="primary" @click="pickerVisible = true">选择供应商</el-button>
+            <el-button link type="primary" :disabled="formData.protectedRule" @click="pickerVisible = true">选择供应商</el-button>
             <div v-if="selectedSupplierNames.length" class="mt-8px text-13px leading-22px">
               已选：{{ selectedSupplierNames.join('、') }}
             </div>
@@ -54,7 +67,7 @@
         </div>
       </el-form-item>
       <el-form-item v-if="formData.routeMode === 'FIXED'" label="主供应商" prop="primarySupplierCode">
-        <el-select v-model="formData.primarySupplierCode" filterable clearable placeholder="请选择固定主供应商">
+        <el-select v-model="formData.primarySupplierCode" :disabled="formData.protectedRule" filterable clearable placeholder="请选择固定主供应商">
           <el-option v-for="item in supplierOptions" :key="item.code" :label="item.name" :value="item.code" />
         </el-select>
       </el-form-item>
@@ -118,6 +131,20 @@
     </template>
   </el-dialog>
 
+  <RuleProductPicker ref="productPickerRef" @confirm="selectedProducts = $event" />
+  <RuleProductsDialog ref="allProductsDialogRef" />
+  <el-dialog v-model="selectedProductsVisible" title="已选商品" width="min(1350px, 94vw)" append-to-body>
+    <RuleProductTable v-loading="selectedProductsLoading" :rows="selectedProducts" :max-height="480">
+      <el-table-column label="操作" width="76" fixed="right">
+        <template #default="{ row }">
+          <el-button link type="danger" @click="removeProduct(row.skuCode)">移除</el-button>
+        </template>
+      </el-table-column>
+    </RuleProductTable>
+    <template #footer>
+      <el-button @click="selectedProductsVisible = false">关闭</el-button>
+    </template>
+  </el-dialog>
   <el-dialog v-model="pickerVisible" title="选择供应商" width="640px" append-to-body>
     <el-table
       ref="supplierTableRef"
@@ -138,9 +165,13 @@
 
 <script lang="ts" setup>
 import draggable from 'vuedraggable'
-import { RoutingApi, RouteRuleVO, RouteStrategy, ScopeMode } from '@/api/routing'
+import { RoutingApi, RouteProductVO, RouteRuleVO, RouteStrategy, ScopeMode } from '@/api/routing'
 import { SupplierApi } from '@/api/supplier/manage'
 import { getDictLabel, getStrDictOptions } from '@/utils/dict'
+import RuleProductPicker from './RuleProductPicker.vue'
+import RuleProductTable from './RuleProductTable.vue'
+import RuleProductsDialog from './RuleProductsDialog.vue'
+import { resolveRuleProducts } from './products'
 
 defineOptions({ name: 'RoutingRuleForm' })
 
@@ -167,9 +198,9 @@ const SUPPORTED_ROUTING_SCOPE_KEYS = new Set([
 ])
 
 const createPriorities = () => [
-  { id: 'p1', strategy: 'STABLE' as RouteStrategy },
-  { id: 'p2', strategy: 'PRICE' as RouteStrategy },
-  { id: 'p3', strategy: 'COMPOSITE' as RouteStrategy }
+  { id: 'STABLE', strategy: 'STABLE' as RouteStrategy },
+  { id: 'PRICE', strategy: 'PRICE' as RouteStrategy },
+  { id: 'COMPOSITE', strategy: 'COMPOSITE' as RouteStrategy }
 ]
 const createWeights = () => ({ stability: 40, price: 30, timeliness: 30 })
 const getStrategyLabel = (value?: RouteStrategy) =>
@@ -196,6 +227,11 @@ const dialogVisible = ref(false)
 const pickerVisible = ref(false)
 const formLoading = ref(false)
 const formRef = ref()
+const productPickerRef = ref<InstanceType<typeof RuleProductPicker>>()
+const allProductsDialogRef = ref<InstanceType<typeof RuleProductsDialog>>()
+const selectedProducts = ref<RouteProductVO[]>([])
+const selectedProductsVisible = ref(false)
+const selectedProductsLoading = ref(false)
 const pickedCodes = ref<string[]>([])
 const supplierTableRef = ref()
 const supplierOptions = ref<CodeNameOption[]>([])
@@ -216,10 +252,15 @@ const formData = reactive<RouteRuleVO>({
   status: 'ENABLED'
 })
 const formRules = {
-  name: [{ required: true, message: '请输入规则名称', trigger: 'blur' }],
+  name: [{ required: true, whitespace: true, message: '请输入规则名称', trigger: 'blur' }],
   routeMode: [{ required: true, message: '请选择路由模式', trigger: 'change' }],
   primarySupplierCode: [{ required: true, message: '请选择主供应商', trigger: 'change' }]
 }
+const productScope = computed(() => ({
+  distributorCodes: formData.distributorCodes,
+  projectCodes: formData.projectCodes,
+  productTypeCodes: formData.productTypeCodes
+}))
 const showWeights = computed(() => formData.priorities.some((item) => item.strategy === 'COMPOSITE'))
 const weightSum = computed(
   () => (formData.weights.stability || 0) + (formData.weights.price || 0) + (formData.weights.timeliness || 0)
@@ -271,6 +312,27 @@ const confirmSupplierPick = () => {
   pickerVisible.value = false
 }
 
+const removeProduct = (skuCode: string) => {
+  selectedProducts.value = selectedProducts.value.filter((row) => row.skuCode !== skuCode)
+}
+
+let selectedProductsRequestId = 0
+const openSelectedProducts = async () => {
+  selectedProductsVisible.value = true
+  if (!formData.ruleCode) return
+  const requestId = ++selectedProductsRequestId
+  const isCurrent = () => requestId === selectedProductsRequestId && selectedProductsVisible.value
+  selectedProductsLoading.value = true
+  try {
+    const products = await resolveRuleProducts(selectedProducts.value, formData, isCurrent)
+    if (isCurrent()) selectedProducts.value = products
+  } catch {
+    if (isCurrent()) message.warning('商品明细加载失败，已保留原 SKU 编码')
+  } finally {
+    if (requestId === selectedProductsRequestId) selectedProductsLoading.value = false
+  }
+}
+
 const resetForm = () => {
   Object.assign(formData, {
     ruleCode: '',
@@ -282,6 +344,9 @@ const resetForm = () => {
     projectCodes: [],
     productTypeMode: 'ALL',
     productTypeCodes: [],
+    productMode: undefined,
+    policyVersionId: undefined,
+    skuCodes: [],
     routeMode: 'AUTO',
     supplierMode: 'ALL',
     supplierCodes: [],
@@ -291,14 +356,25 @@ const resetForm = () => {
     status: 'ENABLED'
   })
   pickedCodes.value = []
+  selectedProducts.value = []
+  selectedProductsVisible.value = false
+  selectedProductsRequestId++
+  selectedProductsLoading.value = false
   formRef.value?.resetFields()
 }
 
 const submitForm = async () => {
   await formRef.value?.validate()
-  formData.distributorMode = formData.distributorCodes?.length ? 'SPECIFIED' : 'ALL'
-  formData.projectMode = formData.projectCodes?.length ? 'SPECIFIED' : 'ALL'
-  formData.productTypeMode = formData.productTypeCodes?.length ? 'SPECIFIED' : 'ALL'
+  if (!formData.protectedRule && !selectedProducts.value.length) {
+    message.warning('请至少选择一个适用商品 SKU')
+    return
+  }
+  formData.skuCodes = selectedProducts.value.map((row) => row.skuCode)
+  if (!formData.protectedRule) {
+    formData.distributorMode = formData.distributorCodes?.length ? 'SPECIFIED' : 'ALL'
+    formData.projectMode = formData.projectCodes?.length ? 'SPECIFIED' : 'ALL'
+    formData.productTypeMode = formData.productTypeCodes?.length ? 'SPECIFIED' : 'ALL'
+  }
   if (formData.routeMode === 'FIXED') {
     formData.supplierMode = 'SPECIFIED'
     formData.supplierCodes = formData.primarySupplierCode ? [formData.primarySupplierCode] : []
@@ -338,19 +414,11 @@ const submitForm = async () => {
   }
   formLoading.value = true
   try {
-    const saved = formData.ruleCode
-      ? await RoutingApi.update(formData.ruleCode, { ...formData })
-      : await RoutingApi.create({ ...formData })
+    if (formData.ruleCode) await RoutingApi.update(formData.ruleCode, formData)
+    else await RoutingApi.create(formData)
     message.success('保存成功')
     dialogVisible.value = false
-    emit('success', {
-      ...formData,
-      ...(saved && typeof saved === 'object' ? saved : {}),
-      priorities: formData.priorities.map((item, index) => ({
-        id: `p${index + 1}`,
-        strategy: item.strategy
-      }))
-    })
+    emit('success')
   } catch (error: any) {
     if (error?.message) message.error(error.message)
   } finally {
@@ -358,22 +426,36 @@ const submitForm = async () => {
   }
 }
 
+let openId = 0
 const open = async (ruleCode?: string) => {
+  const currentOpen = ++openId
+  const isCurrent = () => currentOpen === openId && dialogVisible.value
   dialogVisible.value = true
   resetForm()
   loadOptions()
+  formLoading.value = Boolean(ruleCode)
   if (!ruleCode) return
-  formLoading.value = true
   try {
-    Object.assign(formData, await RoutingApi.get(ruleCode))
+    const detail = await RoutingApi.get(ruleCode)
+    if (!isCurrent()) return
+    Object.assign(formData, detail)
     if (!formData.priorities?.length) formData.priorities = createPriorities()
     if (!formData.weights) formData.weights = createWeights()
     if (!formData.distributorCodes) formData.distributorCodes = []
     if (!formData.projectCodes) formData.projectCodes = []
     if (!formData.productTypeCodes) formData.productTypeCodes = []
     pickedCodes.value = [...(formData.supplierCodes || [])]
+    if (detail.productMode === 'SPECIFIED' && !Array.isArray(detail.skuCodes)) {
+      throw new Error('规则详情缺少指定商品范围')
+    }
+    selectedProducts.value = [...new Set(detail.skuCodes || [])].map((skuCode) => ({ skuCode }))
+  } catch (error) {
+    if (isCurrent()) {
+      dialogVisible.value = false
+      if (error instanceof Error) message.error(error.message)
+    }
   } finally {
-    formLoading.value = false
+    if (currentOpen === openId) formLoading.value = false
   }
 }
 

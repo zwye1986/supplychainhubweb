@@ -264,7 +264,7 @@
   import InvoiceInfo from './InvoiceInfo.vue'
   import ProjectList from './ProjectList.vue'
   import ProductList from './ProductList.vue'
-  import RoutingConfig from './RoutingConfig.vue'
+  import RoutingConfig from '../../components/RoutingConfig.vue'
   import HierarchyList from './HierarchyList.vue'
   import AttachmentList from '@/components/AttachmentList/index.vue'
 

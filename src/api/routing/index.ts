@@ -1,11 +1,26 @@
 import request from '@/config/axios'
 import qs from 'qs'
-import type { RouteRulePageParam, RouteRuleStatus, RouteRuleVO } from './types'
+import type {
+  RouteProductPageParam,
+  RouteProductVO,
+  RouteRulePageParam,
+  RouteRuleProductsPageParam,
+  RouteRuleProductsVO,
+  RouteRuleSaveParam,
+  RouteRuleStatus,
+  RouteRuleVO
+} from './types'
 
 export type {
   RouteMode,
   RoutePriorityVO,
+  RouteProductPageParam,
+  RouteProductScope,
+  RouteProductVO,
   RouteRulePageParam,
+  RouteRuleProductsPageParam,
+  RouteRuleProductsVO,
+  RouteRuleSaveParam,
   RouteRuleStatus,
   RouteRuleVO,
   RouteStrategy,
@@ -21,7 +36,7 @@ const compactList = (list?: string[]) => {
 const buildPageQuery = (params: RouteRulePageParam) => {
   const query: Record<string, unknown> = {
     pageNo: params.pageNo || 1,
-    pageSize: params.pageSize || 10
+    pageSize: Math.min(params.pageSize || 10, 100)
   }
   if (params.name?.trim()) query.name = params.name.trim()
   const distributorCodes = compactList(params.distributorCodes)
@@ -32,6 +47,7 @@ const buildPageQuery = (params: RouteRulePageParam) => {
   if (productTypeCodes) query.productTypeCodes = productTypeCodes
   const supplierCodes = compactList(params.supplierCodes)
   if (supplierCodes) query.supplierCodes = supplierCodes
+  if (params.routeMode) query.routeMode = params.routeMode
   if (params.status) query.status = params.status
   const updaters = compactList(params.updaters)
   if (updaters) query.updaters = updaters
@@ -44,7 +60,7 @@ const serializeQuery = (query: Record<string, unknown>) =>
   qs.stringify(query, { arrayFormat: 'repeat', skipNulls: true, allowDots: true })
 
 /** 保存时只提交接口字段，名称类回显字段由服务端返回 */
-const toSaveBody = (data: RouteRuleVO) => ({
+const toSaveBody = (data: RouteRuleSaveParam) => ({
   name: data.name?.trim(),
   distributorMode: data.distributorMode,
   distributorCodes: data.distributorCodes || [],
@@ -52,6 +68,7 @@ const toSaveBody = (data: RouteRuleVO) => ({
   projectCodes: data.projectCodes || [],
   productTypeMode: data.productTypeMode,
   productTypeCodes: data.productTypeCodes || [],
+  skuCodes: [...new Set(compactList(data.skuCodes))],
   routeMode: data.routeMode,
   supplierMode: data.supplierMode,
   supplierCodes:
@@ -64,12 +81,12 @@ const toSaveBody = (data: RouteRuleVO) => ({
         : [],
   primarySupplierCode: data.routeMode === 'FIXED' ? data.primarySupplierCode : undefined,
   status: data.status,
-  ruleCode: data.ruleCode || undefined,
-  priorities: (data.priorities || []).map((item, index) => ({
-    id: `p${index + 1}`,
+  priorities: data.priorities.map((item) => ({
+    id: item.strategy,
     strategy: item.strategy
   })),
-  weights: data.weights
+  weights: data.weights,
+  maxSupplyPriceCents: data.maxSupplyPriceCents
 })
 
 export const RoutingApi = {
@@ -77,10 +94,33 @@ export const RoutingApi = {
   getPage: async (params: RouteRulePageParam) => {
     return await request.get<{ list: RouteRuleVO[]; total: number }>({
       url: '/supply-chain/routing-rules',
+      headersType: 'application/x-www-form-urlencoded',
       params: buildPageQuery(params),
       paramsSerializer: serializeQuery
     })
   },
+  /** 分页查询可配置的平台 SKU */
+  getProductOptions: (params: RouteProductPageParam) =>
+    request.get<{ list: RouteProductVO[]; total: number }>({
+      url: '/supply-chain/routing-rules/product-options',
+      headersType: 'application/x-www-form-urlencoded',
+      params: {
+        distributorCodes: compactList(params.distributorCodes),
+        projectCodes: compactList(params.projectCodes),
+        productTypeCodes: compactList(params.productTypeCodes),
+        keyword: params.keyword?.trim() || undefined,
+        pageNo: params.pageNo,
+        pageSize: params.pageSize
+      },
+      paramsSerializer: serializeQuery
+    }),
+  /** 分页查询已发布版本中规则已配置的 SKU */
+  getProducts: (ruleCode: string, params: RouteRuleProductsPageParam) =>
+    request.get<RouteRuleProductsVO>({
+      url: `/supply-chain/routing-rules/${encodeURIComponent(ruleCode)}/products`,
+      headersType: 'application/x-www-form-urlencoded',
+      params
+    }),
   /** 查询当前生效版本内的一条规则 */
   get: async (ruleCode: string) => {
     return await request.get<RouteRuleVO>({
@@ -88,14 +128,14 @@ export const RoutingApi = {
     })
   },
   /** 新增路由规则，忽略 body.ruleCode */
-  create: async (data: RouteRuleVO) => {
+  create: async (data: RouteRuleSaveParam) => {
     return await request.post<RouteRuleVO>({
       url: '/supply-chain/routing-rules',
       data: toSaveBody(data)
     })
   },
   /** 编辑路由规则，ruleCode 须与路径一致 */
-  update: async (ruleCode: string, data: RouteRuleVO) => {
+  update: async (ruleCode: string, data: RouteRuleSaveParam) => {
     return await request.put<RouteRuleVO>({
       url: `/supply-chain/routing-rules/${encodeURIComponent(ruleCode)}`,
       data: { ...toSaveBody(data), ruleCode }

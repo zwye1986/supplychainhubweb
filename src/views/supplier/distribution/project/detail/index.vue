@@ -124,6 +124,15 @@
           />
         </el-tab-pane>
 
+        <el-tab-pane label="路由配置" name="routing" lazy>
+          <RoutingConfig
+            v-if="modelValue && projectCode && loadedProjectCode === projectCode"
+            :key="projectCode"
+            :project-code="projectCode"
+            :buyer-code="project.buyerCode"
+          />
+        </el-tab-pane>
+
         <el-tab-pane label="应用接入" name="application" lazy>
           <ProjectApplicationCredentials
             v-if="projectCode && modelValue"
@@ -140,6 +149,7 @@
 <script lang="ts" setup>
 import { ProjectApi, ProjectVO, toProductTypeItems } from '@/api/supplier/distribution'
 import { getDictLabel } from '@/utils/dict'
+import RoutingConfig from '../../components/RoutingConfig.vue'
 import ProductList from './ProductList.vue'
 import ProjectApplicationCredentials from './ProjectApplicationCredentials.vue'
 
@@ -161,6 +171,7 @@ const loading = ref(false)
 const activeTab = ref('basic')
 const project = ref<ProjectVO>({} as ProjectVO)
 const projectCode = computed(() => props.projectCode)
+const loadedProjectCode = ref<string>()
 let detailSequence = 0
 
 const displayText = (value?: string | number | null) => {
@@ -192,6 +203,7 @@ const getDetail = async () => {
     const result = await ProjectApi.getProject(code)
     if (sequence === detailSequence && props.modelValue && props.projectCode === code) {
       project.value = result
+      loadedProjectCode.value = code
     }
   } finally {
     if (sequence === detailSequence) loading.value = false
@@ -204,6 +216,7 @@ watch(
   async ([visible, code]) => {
     ++detailSequence
     project.value = {} as ProjectVO
+    loadedProjectCode.value = undefined
     loading.value = false
     if (!visible || !code) return
     activeTab.value = 'basic'
@@ -225,6 +238,7 @@ const handleProductChange = async () => {
 const handleClosed = () => {
   ++detailSequence
   project.value = {} as ProjectVO
+  loadedProjectCode.value = undefined
   activeTab.value = 'basic'
 }
 
