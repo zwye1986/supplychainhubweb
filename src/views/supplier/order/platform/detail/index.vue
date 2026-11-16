@@ -136,6 +136,7 @@
         :key="`${orderNo}-${index}`"
         :summary="summary"
         @changed="load"
+        @open-supplier="emit('open-supplier', $event)"
       />
 
       <div class="mb-8px font-600">包裹信息</div>

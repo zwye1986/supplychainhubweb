@@ -15,12 +15,8 @@
       <template #selection>
         <el-table-column label="选择" width="60" align="center">
           <template #default="{ row }">
-            <el-checkbox
-              :model-value="selected.has(row.skuCode)"
-              :disabled="Boolean(row.unavailableReason) && !selected.has(row.skuCode)"
-              :aria-label="row.skuName || row.skuCode"
-              @change="toggleProduct(row, $event === true)"
-            />
+            <el-checkbox :model-value="selected.has(row.skuCode)" :disabled="Boolean(row.unavailableReason) && !selected.has(row.skuCode)" :aria-label="row.skuName || row.skuCode"
+              @change="toggleProduct(row, $event === true)" />
           </template>
         </el-table-column>
       </template>
@@ -35,75 +31,75 @@
 </template>
 
 <script setup lang="ts">
-import { RoutingApi, type RouteProductScope, type RouteProductVO } from '@/api/routing'
-import RuleProductTable from './RuleProductTable.vue'
+  import { RoutingApi, type RouteProductScope, type RouteProductVO } from '@/api/routing'
+  import RuleProductTable from './RuleProductTable.vue'
 
-const emit = defineEmits<{ confirm: [products: RouteProductVO[]] }>()
-const visible = ref(false)
-const loading = ref(false)
-const loadError = ref(false)
-const keyword = ref('')
-const appliedKeyword = ref('')
-const scope = ref<RouteProductScope>({})
-const pageNo = ref(1)
-const pageSize = ref(10)
-const total = ref(0)
-const rows = ref<RouteProductVO[]>([])
-const selected = ref(new Map<string, RouteProductVO>())
+  const emit = defineEmits<{ confirm: [products: RouteProductVO[]] }>()
+  const visible = ref(false)
+  const loading = ref(false)
+  const loadError = ref(false)
+  const keyword = ref('')
+  const appliedKeyword = ref('')
+  const scope = ref<RouteProductScope>({})
+  const pageNo = ref(1)
+  const pageSize = ref(10)
+  const total = ref(0)
+  const rows = ref<RouteProductVO[]>([])
+  const selected = ref(new Map<string, RouteProductVO>())
 
-let requestId = 0
-const loadProducts = async () => {
-  const currentRequest = ++requestId
-  rows.value = []
-  loading.value = true
-  loadError.value = false
-  try {
-    const data = await RoutingApi.getProductOptions({
-      ...scope.value,
-      pageNo: pageNo.value,
-      pageSize: pageSize.value,
-      keyword: appliedKeyword.value || undefined
-    })
-    if (currentRequest !== requestId) return
-    rows.value = data?.list || []
-    for (const row of rows.value) {
-      if (selected.value.has(row.skuCode)) selected.value.set(row.skuCode, row)
+  let requestId = 0
+  const loadProducts = async () => {
+    const currentRequest = ++requestId
+    rows.value = []
+    loading.value = true
+    loadError.value = false
+    try {
+      const data = await RoutingApi.getProductOptions({
+        ...scope.value,
+        pageNo: pageNo.value,
+        pageSize: pageSize.value,
+        keyword: appliedKeyword.value || undefined
+      })
+      if (currentRequest !== requestId) return
+      rows.value = data?.list || []
+      for (const row of rows.value) {
+        if (selected.value.has(row.skuCode)) selected.value.set(row.skuCode, row)
+      }
+      total.value = data?.total || 0
+    } catch {
+      if (currentRequest !== requestId) return
+      total.value = 0
+      loadError.value = true
+    } finally {
+      if (currentRequest === requestId) loading.value = false
     }
-    total.value = data?.total || 0
-  } catch {
-    if (currentRequest !== requestId) return
-    total.value = 0
-    loadError.value = true
-  } finally {
-    if (currentRequest === requestId) loading.value = false
   }
-}
 
-const search = () => {
-  appliedKeyword.value = keyword.value.trim()
-  pageNo.value = 1
-  void loadProducts()
-}
+  const search = () => {
+    appliedKeyword.value = keyword.value.trim()
+    pageNo.value = 1
+    void loadProducts()
+  }
 
-const toggleProduct = (row: RouteProductVO, checked: boolean) => {
-  if (!checked) selected.value.delete(row.skuCode)
-  else if (!row.unavailableReason) selected.value.set(row.skuCode, row)
-}
+  const toggleProduct = (row: RouteProductVO, checked: boolean) => {
+    if (!checked) selected.value.delete(row.skuCode)
+    else if (!row.unavailableReason) selected.value.set(row.skuCode, row)
+  }
 
-const confirm = () => {
-  emit('confirm', Array.from(selected.value.values()))
-  visible.value = false
-}
+  const confirm = () => {
+    emit('confirm', Array.from(selected.value.values()))
+    visible.value = false
+  }
 
-const open = (products: RouteProductVO[], productScope: RouteProductScope) => {
-  selected.value = new Map(products.map((row) => [row.skuCode, row]))
-  scope.value = productScope
-  keyword.value = ''
-  pageSize.value = 10
-  total.value = 0
-  visible.value = true
-  search()
-}
+  const open = (products: RouteProductVO[], productScope: RouteProductScope) => {
+    selected.value = new Map(products.map((row) => [row.skuCode, row]))
+    scope.value = productScope
+    keyword.value = ''
+    pageSize.value = 10
+    total.value = 0
+    visible.value = true
+    search()
+  }
 
-defineExpose({ open })
+  defineExpose({ open })
 </script>

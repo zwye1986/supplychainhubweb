@@ -25,6 +25,10 @@ export type {
   RouteRuleVO,
   RouteStrategy,
   RouteWeightVO,
+  RoutingProductOptionsParam,
+  RoutingProductVO,
+  RoutingRuleProductsParam,
+  RoutingRuleProductsVO,
   ScopeMode
 } from './types'
 
@@ -39,6 +43,7 @@ const buildPageQuery = (params: RouteRulePageParam) => {
     pageSize: Math.min(params.pageSize || 10, 100)
   }
   if (params.name?.trim()) query.name = params.name.trim()
+  if (params.routeMode) query.routeMode = params.routeMode
   const distributorCodes = compactList(params.distributorCodes)
   if (distributorCodes) query.distributorCodes = distributorCodes
   const projectCodes = compactList(params.projectCodes)
@@ -62,6 +67,7 @@ const serializeQuery = (query: Record<string, unknown>) =>
 /** 保存时只提交接口字段，名称类回显字段由服务端返回 */
 const toSaveBody = (data: RouteRuleSaveParam) => ({
   name: data.name?.trim(),
+  skuCodes: data.skuCodes,
   distributorMode: data.distributorMode,
   distributorCodes: data.distributorCodes || [],
   projectMode: data.projectMode,
@@ -70,7 +76,7 @@ const toSaveBody = (data: RouteRuleSaveParam) => ({
   productTypeCodes: data.productTypeCodes || [],
   skuCodes: [...new Set(compactList(data.skuCodes))],
   routeMode: data.routeMode,
-  supplierMode: data.supplierMode,
+  supplierMode: data.routeMode === 'FIXED' ? 'SPECIFIED' : data.supplierMode,
   supplierCodes:
     data.routeMode === 'FIXED'
       ? data.primarySupplierCode
@@ -90,6 +96,29 @@ const toSaveBody = (data: RouteRuleSaveParam) => ({
 })
 
 export const RoutingApi = {
+  /** 查询可配置 SKU 目录；配置资格不代表当前可履约。 */
+  getProductOptions: async (params: RoutingProductOptionsParam) => {
+    return await request.get<{ list: RoutingProductVO[]; total: number }>({
+      url: '/supply-chain/routing-rules/product-options',
+      params: {
+        pageNo: params.pageNo || 1,
+        pageSize: params.pageSize || 20,
+        distributorCodes: compactList(params.distributorCodes),
+        projectCodes: compactList(params.projectCodes),
+        productTypeCodes: compactList(params.productTypeCodes),
+        keyword: params.keyword?.trim() || undefined
+      },
+      paramsSerializer: serializeQuery
+    })
+  },
+  /** 固定版本关联集合；展示字段为当前商品投影，不是历史快照。 */
+  getProducts: async (ruleCode: string, params: RoutingRuleProductsParam) => {
+    return await request.get<RoutingRuleProductsVO>({
+      url: `/supply-chain/routing-rules/${encodeURIComponent(ruleCode)}/products`,
+      params: { ...params, pageNo: params.pageNo || 1, pageSize: params.pageSize || 20 },
+      paramsSerializer: serializeQuery
+    })
+  },
   /** 分页查询当前生效的标准商品路由规则 */
   getPage: async (params: RouteRulePageParam) => {
     return await request.get<{ list: RouteRuleVO[]; total: number }>({
@@ -123,7 +152,7 @@ export const RoutingApi = {
     }),
   /** 查询当前生效版本内的一条规则 */
   get: async (ruleCode: string) => {
-    return await request.get<RouteRuleVO>({
+    return await request.get<RouteRuleDetailVO>({
       url: `/supply-chain/routing-rules/${encodeURIComponent(ruleCode)}`
     })
   },

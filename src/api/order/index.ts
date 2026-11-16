@@ -238,10 +238,9 @@ const mapSupplierOrder = (view: SupplierOrderView): OrderVO => {
   const qty = Number(view.requestedQuantity || 0)
   const supplyPrice = centsToYuan(view.supplierSettlementUnitPrice) ?? 0
   const bizType = view.bizType || ''
-  const succeeded = ['SUCCEEDED', 'FINISHED'].includes(view.fulfillmentStatus || '')
   return {
     orderNo: view.bOrderNo,
-    failureClosures: !succeeded && view.failureClosure ? [view.failureClosure] : [],
+    failureClosures: view.failureClosure ? [view.failureClosure] : [],
     supplierOrderNo: view.bOrderNo,
     relatedPlatformOrderNo: view.orderNo,
     createTime: formatDateTime(view.createdAt),

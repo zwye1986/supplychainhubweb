@@ -141,6 +141,14 @@
             :active="project.status === 'ACTIVE'"
           />
         </el-tab-pane>
+
+        <el-tab-pane label="路由配置" name="routing" lazy>
+          <RoutingConfig
+            v-if="projectCode && modelValue"
+            :key="projectCode"
+            :project-code="projectCode"
+          />
+        </el-tab-pane>
       </el-tabs>
     </div>
   </el-drawer>
@@ -152,6 +160,7 @@ import { getDictLabel } from '@/utils/dict'
 import RoutingConfig from '../../components/RoutingConfig.vue'
 import ProductList from './ProductList.vue'
 import ProjectApplicationCredentials from './ProjectApplicationCredentials.vue'
+import RoutingConfig from '../../distributor/detail/RoutingConfig.vue'
 
 defineOptions({ name: 'DistributionProjectDetailDrawer' })
 
