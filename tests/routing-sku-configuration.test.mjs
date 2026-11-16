@@ -14,7 +14,7 @@ const evaluate = (source, imports = require) => {
     ts.transpileModule(source, {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
     }).outputText,
-    { exports, require: imports }
+    { exports, require: imports, ...vue }
   )
   return exports
 }
@@ -92,23 +92,35 @@ test('真实 API：目录重复键、routeMode、版本分页与完整 SKU 保�
 
 // 编译并挂载真实 SFC；仅隔离 HTTP 和 Element Plus 表格/弹窗外壳。
 async function mount(file, api, input = {}) {
-  assert.ok(fs.existsSync(file), `缺少组件 ${file}`)
-  const { descriptor } = parse(fs.readFileSync(file, 'utf8'))
-  const script = compileScript(descriptor, { id: 'routing-test' })
   const imports = (name) => {
     if (name === '@/api/routing') return { RoutingApi: api }
     if (name === '@/utils/money') return evaluate(fs.readFileSync('src/utils/money.ts', 'utf8'))
+    if (name === '@/utils/dict') return { getDictLabel: (_type, value) => value }
+    if (name === '@/utils/sku-shelf') return evaluate(fs.readFileSync('src/utils/sku-shelf.ts', 'utf8'))
+    if (name === './products') return evaluate(fs.readFileSync('src/views/supplier/routing/rule/products.ts', 'utf8'), imports)
+    if (name === './RuleProductTable.vue') {
+      return {
+        __esModule: true,
+        default: loadComponent('src/views/supplier/routing/rule/RuleProductTable.vue')
+      }
+    }
     return require(name)
   }
-  const component = evaluate(script.content, imports).default
-  const template = compileTemplate({
-    source: descriptor.template.content,
-    filename: file,
-    id: 'routing-test',
-    compilerOptions: { bindingMetadata: script.bindings }
-  })
-  assert.deepEqual(template.errors, [])
-  component.render = evaluate(template.code, imports).render
+  const loadComponent = (filename) => {
+    const { descriptor } = parse(fs.readFileSync(filename, 'utf8'))
+    const script = compileScript(descriptor, { id: filename })
+    const component = evaluate(script.content, imports).default
+    const template = compileTemplate({
+      source: descriptor.template.content,
+      filename,
+      id: filename,
+      compilerOptions: { bindingMetadata: script.bindings }
+    })
+    assert.deepEqual(template.errors, [])
+    component.render = evaluate(template.code, imports).render
+    return component
+  }
+  const component = loadComponent(file)
   const node = (type, text = '') => ({ type, text, children: [], props: {}, parent: null })
   const renderer = vue.createRenderer({
     createElement: node,
@@ -141,7 +153,7 @@ async function mount(file, api, input = {}) {
         'onUpdate:modelValue': (value) => (props.modelValue = value)
       })
   })
-  for (const name of ['ElDialog', 'ElButton', 'ElInput', 'ElAlert', 'Pagination']) {
+  for (const name of ['ElDialog', 'ElButton', 'ElInput', 'ElAlert', 'ElForm', 'ElFormItem', 'ElCheckbox', 'Pagination']) {
     app.component(name, {
       setup:
         (_, { slots, attrs }) =>
@@ -198,42 +210,36 @@ test('SKU 选择器跨页差分、取消丢弃、重新打开复制完整集合'
         calls.push(plain(params))
         return { list: [row(params.pageNo === 1 ? 'A' : 'B')], total: 2 }
       }
-    },
-    {
-      modelValue: true,
-      skuCodes: ['UNLOADED'],
-      distributorCodes: ['D'],
-      projectCodes: ['P'],
-      productTypeCodes: ['T']
     }
   )
   const s = picker.state
-  s.handleSelectionChange([row('A')])
-  s.query.pageNo = 2
+  const scope = { distributorCodes: ['D'], projectCodes: ['P'], productTypeCodes: ['T'] }
+  picker.exposed.open([row('UNLOADED')], scope)
+  await settle()
+  s.toggleProduct(row('A'), true)
+  s.pageNo = 2
   await s.loadProducts()
-  s.handleSelectionChange([row('B')])
-  s.query.pageNo = 1
+  s.toggleProduct(row('B'), true)
+  s.pageNo = 1
   await s.loadProducts()
-  s.handleSelectionChange([])
+  s.toggleProduct(row('A'), false)
   s.confirm()
-  assert.deepEqual(plain(picker.events[0][0]).sort(), ['B', 'UNLOADED'])
   assert.deepEqual(
-    plain(picker.events[0][1]).map((r) => r.skuCode),
-    ['B']
+    plain(picker.events[0][0]).map((r) => r.skuCode).sort(),
+    ['B', 'UNLOADED']
   )
   assert.deepEqual(calls[0].distributorCodes, ['D'])
   assert.deepEqual(calls[0].projectCodes, ['P'])
   assert.deepEqual(calls[0].productTypeCodes, ['T'])
+  picker.exposed.open([row('UNLOADED')], scope)
   await settle()
-  picker.props.modelValue = true
+  s.toggleProduct(row('A'), true)
+  s.visible = false
   await settle()
-  s.handleSelectionChange([row('A')])
-  s.cancel()
-  await settle()
-  picker.props.modelValue = true
+  picker.exposed.open([row('UNLOADED')], scope)
   await settle()
   s.confirm()
-  assert.deepEqual(plain(picker.events.at(-1)[0]), ['UNLOADED'])
+  assert.deepEqual(plain(picker.events.at(-1)[0]).map((r) => r.skuCode), ['UNLOADED'])
   picker.close()
 })
 
@@ -249,15 +255,13 @@ test('选择器加载失败显示失败与重试，不伪装为空结果；价�
           total: 1
         }
       }
-    },
-    { modelValue: true, skuCodes: [] }
+    }
   )
+  picker.exposed.open([], {})
+  await settle()
   assert.match(picker.text(), /加载失败/)
   assert.match(picker.text(), /重试/)
-  assert.equal(
-    picker.root.children.some((n) => n.type === 'table'),
-    false
-  )
+  assert.equal(picker.state.rows.length, 0)
   fail = false
   await picker.state.loadProducts()
   await settle()
@@ -266,11 +270,12 @@ test('选择器加载失败显示失败与重试，不伪装为空结果；价�
   picker.close()
 })
 
-test('只读商品固定版本分页，失败可重试，ALL 包含未来新增', async () => {
+test('只读商品固定版本分页，失败可重试，ALL 展示可配置商品', async () => {
   const calls = []
   let fail = true
   let all = false
-  const viewer = await mount('src/views/supplier/routing/rule/RuleProducts.vue', {
+  const viewer = await mount('src/views/supplier/routing/rule/RuleProductsDialog.vue', {
+    getProductOptions: async () => ({ list: [row('AVAILABLE')], total: 1 }),
     getProducts: async (code, params) => {
       calls.push([code, plain(params)])
       if (fail) throw new Error('网络错误')
@@ -283,22 +288,23 @@ test('只读商品固定版本分页，失败可重试，ALL 包含未来新增'
       }
     }
   })
-  await viewer.exposed.open('R1', 42)
+  viewer.exposed.open({ ruleCode: 'R1', policyVersionId: 42 })
   await settle()
   assert.match(viewer.text(), /加载失败/)
   assert.match(viewer.text(), /重试/)
   fail = false
   await viewer.state.loadProducts()
   await settle()
-  assert.match(viewer.text(), /SKU_MISSING/)
-  viewer.state.query.pageNo = 2
+  assert.match(viewer.text(), /SKU 不存在/)
+  viewer.state.pageNo = 2
   await viewer.state.loadProducts()
   assert.equal(calls.at(-1)[1].policyVersionId, 42)
   assert.equal(calls.at(-1)[1].pageNo, 2)
   all = true
-  await viewer.exposed.open('DEFAULT', 43)
+  viewer.exposed.open({ ruleCode: 'DEFAULT', policyVersionId: 43 })
   await settle()
-  assert.match(viewer.text(), /全部.*后续新增/)
+  assert.match(viewer.text(), /全部.*可配置/)
+  assert.match(viewer.text(), /AVAILABLE/)
   assert.equal(calls.at(-1)[1].policyVersionId, 43)
   assert.equal(calls.at(-1)[1].pageNo, 1)
   viewer.close()
@@ -310,10 +316,10 @@ test('目录切换保留完整已选集合，迟到的旧目录响应不得覆�
     'src/views/supplier/routing/rule/RuleProductPicker.vue',
     {
       getProductOptions: () => new Promise((resolve) => pending.push(resolve))
-    },
-    { modelValue: true, skuCodes: ['KEEP'], distributorCodes: ['OLD'] }
+    }
   )
-  picker.props.distributorCodes = ['NEW']
+  picker.exposed.open([row('KEEP')], { distributorCodes: ['OLD'] })
+  picker.exposed.open([row('KEEP')], { distributorCodes: ['NEW'] })
   await settle()
   pending[1]({ list: [row('NEW')], total: 1 })
   await settle()
@@ -324,23 +330,23 @@ test('目录切换保留完整已选集合，迟到的旧目录响应不得覆�
     ['NEW']
   )
   picker.state.confirm()
-  assert.deepEqual(plain(picker.events[0][0]), ['KEEP'])
+  assert.deepEqual(plain(picker.events[0][0]).map((r) => r.skuCode), ['KEEP'])
   picker.close()
 })
 
 test('快速打开其它规则时，旧版本迟到响应不能覆盖当前版本商品', async () => {
   const pending = []
-  const viewer = await mount('src/views/supplier/routing/rule/RuleProducts.vue', {
+  const viewer = await mount('src/views/supplier/routing/rule/RuleProductsDialog.vue', {
     getProducts: () => new Promise((resolve) => pending.push(resolve))
   })
-  const first = viewer.exposed.open('OLD', 1)
-  const second = viewer.exposed.open('NEW', 2)
+  viewer.exposed.open({ ruleCode: 'OLD', policyVersionId: 1 })
+  viewer.exposed.open({ ruleCode: 'NEW', policyVersionId: 2 })
   pending[1]({ productMode: 'SPECIFIED', list: [row('NEW')], total: 1 })
-  await second
+  await settle()
   pending[0]({ productMode: 'SPECIFIED', list: [row('OLD')], total: 1 })
-  await first
+  await settle()
   assert.deepEqual(
-    plain(viewer.state.result.list).map((item) => item.skuCode),
+    plain(viewer.state.rows).map((item) => item.skuCode),
     ['NEW']
   )
   viewer.close()

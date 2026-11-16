@@ -31,7 +31,12 @@
       <template #default="{ row }">{{ formatCentsYuan(row.marketPrice) }}</template>
     </el-table-column>
     <el-table-column label="销售建议价(元)" min-width="180" align="right">
-      <template #default="{ row }">{{ formatSuggestedSalePrice(row) }}</template>
+      <template #default="{ row }">
+        {{ formatCentsYuan(row.suggestedSalePriceCents ?? row.suggestedSalePrice) }}
+        <div v-if="(row.suggestedSalePriceCents ?? row.suggestedSalePrice) == null" class="text-12px text-gray-500">
+          {{ row.suggestedSalePriceUnavailableReason || row.suggestedSalePriceStatus || '建议价不可用' }}
+        </div>
+      </template>
     </el-table-column>
     <el-table-column label="总库存" min-width="80" align="right">
       <template #default="{ row }">{{ row.totalInventory ?? '-' }}</template>
@@ -43,7 +48,7 @@
     </el-table-column>
     <el-table-column label="商品状态" min-width="95">
       <template #default="{ row }">
-        <span>{{ skuStatusLabel(row.status) }}</span>
+        <span>{{ row.status == null ? '-' : skuStatusLabel(Number(row.status)) }}</span>
         <div v-if="row.unavailableReason" class="text-12px text-gray-500">
           {{ unavailableLabels[row.unavailableReason] || '不可配置' }}
         </div>
@@ -58,7 +63,6 @@ import type { RouteProductVO } from '@/api/routing'
 import { getDictLabel } from '@/utils/dict'
 import { formatCentsYuan } from '@/utils/money'
 import { skuStatusLabel } from '@/utils/sku-shelf'
-import { formatSuggestedSalePrice } from '@/views/supplier/product/list/utils/suggested-sale-price'
 const props = defineProps<{ rows: RouteProductVO[]; maxHeight?: number }>()
 
 const unavailableLabels: Partial<Record<string, string>> = {
