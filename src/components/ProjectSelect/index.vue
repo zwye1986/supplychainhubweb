@@ -2,13 +2,14 @@
  * 项目选择组件
  */
 <template>
-  <div class="project-select flex w-full items-center gap-8px">
+  <div class="project-select flex items-center gap-8px" :class="{ 'w-full': showPicker }">
     <el-select
       v-model="model"
       :multiple="multiple"
       :collapse-tags="collapseTags"
       :filterable="filterable"
-      :disabled="disabled"
+      :disabled="selectionDisabled || loading"
+      :loading="loading"
       :placeholder="placeholder"
       class="min-w-0 flex-1"
       clearable
@@ -16,10 +17,10 @@
     >
       <el-option v-for="item in options" :key="item.code" :label="item.name" :value="item.code" />
     </el-select>
-    <el-button link type="primary" :disabled="disabled" @click="openPicker">选择</el-button>
+    <el-button v-if="showPicker" link type="primary" :disabled="selectionDisabled || loading" @click="openPicker">选择</el-button>
   </div>
 
-  <el-dialog v-model="pickerVisible" title="选择项目" width="1000px" append-to-body>
+  <el-dialog v-if="showPicker" v-model="pickerVisible" title="选择项目" width="1000px" append-to-body>
     <div class="mb-12px flex items-center gap-8px">
       <el-input
         v-model="keyword"
@@ -80,13 +81,17 @@ const props = withDefaults(
     filterable?: boolean
     disabled?: boolean
     placeholder?: string
+    buyerCodes?: string[]
+    status?: string[]
+    showPicker?: boolean
   }>(),
   {
     multiple: true,
     collapseTags: true,
     filterable: true,
     disabled: false,
-    placeholder: '请选择项目'
+    placeholder: '请选择项目',
+    showPicker: true
   }
 )
 
@@ -128,10 +133,19 @@ const clearPick = () => {
   pickedSingle.value = ''
 }
 
+let optionsRequestId = 0
+const missingBuyerCodes = computed(() => props.buyerCodes?.length === 0)
+const selectionDisabled = computed(() => props.disabled || missingBuyerCodes.value)
 const loadOptions = async () => {
+  const requestId = ++optionsRequestId
+  if (missingBuyerCodes.value) {
+    loading.value = false
+    return
+  }
   loading.value = true
   try {
-    const list = await ProjectApi.getProjectNameList().catch(() => [])
+    const list = await ProjectApi.getProjectNameList(props.buyerCodes, props.status).catch(() => [])
+    if (requestId !== optionsRequestId) return
     options.value = (list || [])
       .map((item) => ({
         code: item.code || '',
@@ -139,12 +153,13 @@ const loadOptions = async () => {
       }))
       .filter((item) => item.code)
   } finally {
-    loading.value = false
+    if (requestId === optionsRequestId) loading.value = false
   }
 }
 
-const openPicker = async () => {
-  if (!options.value.length) await loadOptions()
+const openPicker = () => {
+  if (selectionDisabled.value) return
+  if (!options.value.length) void loadOptions()
   keyword.value = ''
   if (props.multiple) {
     pickedCodes.value = [...selectedCodes.value]
@@ -167,7 +182,15 @@ const confirmPick = () => {
   pickerVisible.value = false
 }
 
-onMounted(loadOptions)
+watch(
+  () => [props.buyerCodes, props.status],
+  () => {
+    options.value = []
+    pickerVisible.value = false
+    void loadOptions()
+  },
+  { immediate: true, deep: true }
+)
 </script>
 
 <style scoped>

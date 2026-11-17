@@ -11,14 +11,26 @@
     </template>
     <span v-else>-</span>
   </span>
-  <el-select v-else v-model="model" v-select-load-more="loadMore" :multiple="multiple" :collapse-tags="collapseTags" :disabled="disabled" :placeholder="placeholder" class="w-full" clearable
-    @change="emit('change', $event)">
-    <el-option v-for="item in typeList" :key="item.typeCode" :label="item.typeName" :value="item.typeCode" />
+  <el-select
+    v-else
+    v-model="model"
+    v-select-load-more="loadMore"
+    :multiple="multiple"
+    :collapse-tags="collapseTags"
+    :disabled="disabled || missingProjectCodes || loadingProjectTypes"
+    :placeholder="placeholder"
+    :no-data-text="projectTypesFailed ? '商品类型加载失败' : undefined"
+    class="w-full"
+    clearable
+    @change="emit('change', $event)"
+  >
+    <el-option v-for="item in options" :key="item.typeCode" :label="item.typeName" :value="item.typeCode" />
   </el-select>
 </template>
 
 <script lang="ts" setup>
   import { ProductTypeApi, ProductTypeVO } from '@/api/product'
+  import { ProjectApi, toProductTypeItems } from '@/api/supplier/distribution'
 
   /** 商品类型选择 / 回显 */
   defineOptions({ name: 'ProductType' })
@@ -29,6 +41,7 @@
       collapseTags?: boolean
       disabled?: boolean
       placeholder?: string
+      projectCodes?: string[]
       /** 仅展示名称，不渲染下拉 */
       text?: boolean
     }>(),
@@ -48,6 +61,19 @@
   const PAGE_SIZE = 20
   const model = defineModel<string | string[] | number | Array<string | number> | undefined>()
   const typeList = ref<ProductTypeVO[]>([])
+  const projectTypes = ref<ProductTypeVO[]>([])
+  const loadingProjectTypes = ref(false)
+  const projectTypesFailed = ref(false)
+  const scoped = computed(() => props.projectCodes !== undefined)
+  const projectCodes = computed(() =>
+    [...new Set(props.projectCodes?.map((code) => code.trim()).filter(Boolean))]
+  )
+  const missingProjectCodes = computed(() => scoped.value && projectCodes.value.length === 0)
+  const options = computed(() =>
+    (scoped.value ? projectTypes.value : typeList.value).filter(
+      (item): item is ProductTypeVO & { typeCode: string } => Boolean(item.typeCode)
+    )
+  )
   const pageNo = ref(0)
   const total = ref(0)
   const loading = ref(false)
@@ -85,13 +111,42 @@
     }
   }
 
-  const loadMore = () => loadPage(false)
+  const loadMore = () => {
+    if (!scoped.value) return loadPage(false)
+  }
+
+  watch(
+    [projectCodes, scoped],
+    async ([codes, isScoped], _, onCleanup) => {
+      if (props.text) return
+      projectTypes.value = []
+      projectTypesFailed.value = false
+      loadingProjectTypes.value = !!codes.length
+      if (!isScoped) {
+        if (!pageNo.value) void loadPage(true)
+        return
+      }
+      if (!codes.length) return
+
+      let active = true
+      onCleanup(() => {
+        active = false
+      })
+      try {
+        const projects = await Promise.all(codes.map((code) => ProjectApi.getProject(code)))
+        if (!active) return
+        projectTypes.value = toProductTypeItems(projects.flatMap((project) => project.productTypes || []))
+          .map(({ id, name }) => ({ typeCode: id, typeName: name }))
+      } catch {
+        if (active) projectTypesFailed.value = true
+      } finally {
+        if (active) loadingProjectTypes.value = false
+      }
+    },
+    { immediate: true }
+  )
 
   onMounted(async () => {
-    if (props.text) {
-      typeList.value = await ProductTypeApi.getTypeList()
-      return
-    }
-    loadPage(true)
+    if (props.text) typeList.value = await ProductTypeApi.getTypeList()
   })
 </script>

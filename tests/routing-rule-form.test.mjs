@@ -248,6 +248,41 @@ test('新增未选 SKU 不能保存', async () => {
   }
 })
 
+test('新增路由逐级传入查询范围，清空分销商后重置项目和商品类型', async () => {
+  const ui = await mount()
+  try {
+    await ui.exposed.open()
+    await flush()
+    const distributor = ui.components.get('DistributorSelect')
+    const project = ui.components.get('ProjectSelect')
+    const productType = ui.components.get('ProductType')
+
+    assert.deepEqual([...project.attrs['buyer-codes']], [])
+    assert.deepEqual([...productType.attrs['project-codes']], [])
+    distributor.emit('update:modelValue', ['BUY1'])
+    distributor.emit('change', ['BUY1'])
+    await flush()
+    assert.deepEqual([...project.attrs['buyer-codes']], ['BUY1'])
+    assert.deepEqual([...project.attrs.status], ['DRAFT', 'ACTIVE'])
+    assert.deepEqual([...productType.attrs['project-codes']], [])
+
+    project.emit('update:modelValue', ['PRJ1'])
+    project.emit('change', ['PRJ1'])
+    await flush()
+    assert.deepEqual([...productType.attrs['project-codes']], ['PRJ1'])
+    productType.emit('update:modelValue', ['TYPE1'])
+    distributor.emit('update:modelValue', [])
+    distributor.emit('change', [])
+    await flush()
+    assert.deepEqual([...project.attrs['buyer-codes']], [])
+    assert.deepEqual([...project.attrs.modelValue], [])
+    assert.deepEqual([...productType.attrs['project-codes']], [])
+    assert.deepEqual([...productType.attrs.modelValue], [])
+  } finally {
+    ui.stop()
+  }
+})
+
 test('规则列表按行版本查看商品，启停失败会报告错误', async () => {
   const ui = await mount(
     {

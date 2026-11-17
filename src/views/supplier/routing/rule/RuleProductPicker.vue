@@ -25,11 +25,25 @@
         </el-table-column>
       </template>
     </RuleProductTable>
-    <Pagination v-model:page="pageNo" v-model:limit="pageSize" :total="total" @pagination="loadProducts" />
     <template #footer>
-      <span class="mr-12px">已选 {{ selected.size }} 个 SKU</span>
-      <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" @click="confirm">确定</el-button>
+      <div class="flex items-center justify-between gap-12px">
+        <div v-if="total > DEFAULT_PAGE_SIZE" class="min-w-0 flex justify-start overflow-x-auto">
+          <Pagination
+            v-model:page="pageNo"
+            v-model:limit="pageSize"
+            class="!my-0"
+            :total="total"
+            @pagination="loadProducts"
+          />
+        </div>
+        <div class="ml-auto flex shrink-0 items-center">
+          <span class="mr-12px">已选 {{ selected.size }} 个 SKU</span>
+          <div>
+            <el-button @click="visible = false">取消</el-button>
+            <el-button type="primary" @click="confirm">确定</el-button>
+          </div>
+        </div>
+      </div>
     </template>
   </el-dialog>
 </template>
@@ -39,6 +53,7 @@ import { RoutingApi, type RouteProductScope, type RouteProductVO } from '@/api/r
 import RuleProductTable from './RuleProductTable.vue'
 
 const emit = defineEmits<{ confirm: [products: RouteProductVO[]] }>()
+const DEFAULT_PAGE_SIZE = 10
 const visible = ref(false)
 const loading = ref(false)
 const loadError = ref(false)
@@ -46,7 +61,7 @@ const keyword = ref('')
 const appliedKeyword = ref('')
 const scope = ref<RouteProductScope>({})
 const pageNo = ref(1)
-const pageSize = ref(10)
+const pageSize = ref(DEFAULT_PAGE_SIZE)
 const total = ref(0)
 const rows = ref<RouteProductVO[]>([])
 const selected = ref(new Map<string, RouteProductVO>())
@@ -99,7 +114,7 @@ const open = (products: RouteProductVO[], productScope: RouteProductScope) => {
   selected.value = new Map(products.map((row) => [row.skuCode, row]))
   scope.value = productScope
   keyword.value = ''
-  pageSize.value = 10
+  pageSize.value = DEFAULT_PAGE_SIZE
   total.value = 0
   visible.value = true
   search()

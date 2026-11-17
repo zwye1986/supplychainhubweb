@@ -18,24 +18,27 @@
           clearable
           filterable
           placeholder="请选择适用分销商"
+          @change="resetProjectScope"
         >
           <el-option v-for="item in distributorOptions" :key="item.code" :label="item.name" :value="item.code" />
         </el-select>
       </el-form-item>
       <el-form-item label="适用项目" prop="projectCodes">
-        <el-select
+        <ProjectSelect
           v-model="queryParams.projectCodes"
-          multiple
-          collapse-tags
-          clearable
-          filterable
+          :buyer-codes="queryParams.distributorCodes.length ? queryParams.distributorCodes : undefined"
+          :show-picker="false"
+          class="w-220px"
           placeholder="请选择适用项目"
-        >
-          <el-option v-for="item in projectOptions" :key="item.code" :label="item.name" :value="item.code" />
-        </el-select>
+          @change="queryParams.productTypeCodes = []"
+        />
       </el-form-item>
       <el-form-item label="适用商品类型" prop="productTypeCodes">
-        <ProductType v-model="queryParams.productTypeCodes" placeholder="请选择适用商品类型" />
+        <ProductType
+          v-model="queryParams.productTypeCodes"
+          :project-codes="queryParams.projectCodes.length ? queryParams.projectCodes : undefined"
+          placeholder="请选择适用商品类型"
+        />
       </el-form-item>
       <el-form-item label="适用供应商" prop="supplierCodes">
         <el-select
@@ -194,7 +197,7 @@
 
 <script lang="ts" setup>
 import { RoutingApi, RouteRulePageParam, RouteRuleVO, RouteStrategy } from '@/api/routing'
-import { DistributorApi, ProjectApi } from '@/api/supplier/distribution'
+import { DistributorApi } from '@/api/supplier/distribution'
 import { SupplierApi } from '@/api/supplier/manage'
 import { getSimpleUserList } from '@/api/system/user'
 import { getDictLabel, getStrDictOptions } from '@/utils/dict'
@@ -226,7 +229,6 @@ const formRef = ref()
 const productsDialogRef = ref<InstanceType<typeof RuleProductsDialog>>()
 const queryFormRef = ref()
 const distributorOptions = ref<CodeNameOption[]>([])
-const projectOptions = ref<CodeNameOption[]>([])
 const supplierOptions = ref<CodeNameOption[]>([])
 const userOptions = ref<UserOption[]>([])
 const queryParams = reactive<RouteRulePageParam & { pageNo: number; pageSize: number }>({
@@ -243,6 +245,10 @@ const queryParams = reactive<RouteRulePageParam & { pageNo: number; pageSize: nu
   updateFrom: undefined,
   updateTo: undefined
 })
+const resetProjectScope = () => {
+  queryParams.projectCodes = []
+  queryParams.productTypeCodes = []
+}
 const updateRange = computed<string[]>({
   get: () =>
     queryParams.updateFrom && queryParams.updateTo ? [queryParams.updateFrom, queryParams.updateTo] : [],
@@ -278,16 +284,12 @@ const formatUpdater = (updater?: string) => {
 const toCodeName = (code?: string, name?: string) => ({ code: code || '', name: name || code || '' })
 
 const loadOptions = async () => {
-  const [distributors, projects, suppliers, users] = await Promise.all([
+  const [distributors, suppliers, users] = await Promise.all([
     DistributorApi.getDistributorNameList({ status: ['ACTIVE'] }).catch(() => []),
-    ProjectApi.getProjectNameList().catch(() => []),
     SupplierApi.getSupplierNameList({ view: 'simple' }).catch(() => []),
     getSimpleUserList().catch(() => [])
   ])
   distributorOptions.value = (distributors || [])
-    .map((item) => toCodeName(item.code, item.label || item.value))
-    .filter((item) => item.code)
-  projectOptions.value = (projects || [])
     .map((item) => toCodeName(item.code, item.label || item.value))
     .filter((item) => item.code)
   const supplierList = Array.isArray(suppliers) ? suppliers : suppliers?.list || []

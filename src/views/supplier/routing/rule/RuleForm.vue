@@ -17,13 +17,30 @@
         />
       </el-form-item>
       <el-form-item label="适用分销商">
-        <DistributorSelect v-model="formData.distributorCodes" :disabled="formData.protectedRule" placeholder="请选择" />
+        <DistributorSelect
+          v-model="formData.distributorCodes"
+          :disabled="formData.protectedRule"
+          placeholder="请选择"
+          @change="resetProjectScope"
+        />
       </el-form-item>
       <el-form-item label="适用项目">
-        <ProjectSelect v-model="formData.projectCodes" :disabled="formData.protectedRule" placeholder="请选择" />
+        <ProjectSelect
+          v-model="formData.projectCodes"
+          :buyer-codes="projectBuyerCodes"
+          :status="formData.ruleCode ? undefined : NEW_RULE_PROJECT_STATUSES"
+          :disabled="formData.protectedRule"
+          :placeholder="projectBuyerCodes?.length === 0 ? '请先选择分销商' : '请选择'"
+          @change="formData.productTypeCodes = []"
+        />
       </el-form-item>
       <el-form-item label="适用商品类型">
-        <ProductType v-model="formData.productTypeCodes" :disabled="formData.protectedRule" placeholder="全部" />
+        <ProductType
+          v-model="formData.productTypeCodes"
+          :project-codes="productTypeProjectCodes"
+          :disabled="formData.protectedRule"
+          :placeholder="productTypeProjectCodes?.length === 0 ? '请先选择项目' : '全部'"
+        />
       </el-form-item>
       <el-form-item label="适用商品" :required="!formData.protectedRule">
         <el-button v-if="formData.protectedRule" link type="primary" @click="allProductsDialogRef?.open(formData)">
@@ -84,16 +101,40 @@
       </el-form-item>
 
       <el-divider content-position="left">优先级顺序设置</el-divider>
-      <div class="mb-12px text-13px text-gray-500">支持拖拽调整优先级顺序，共 3 个优先级。</div>
-      <draggable v-model="formData.priorities" item-key="strategy" handle=".drag-handle" :animation="200">
+      <div class="mb-12px text-13px text-gray-500">拖动手柄调整顺序，或在下拉框中选择策略以互换位次。</div>
+      <draggable
+        v-model="formData.priorities"
+        class="priority-list"
+        item-key="strategy"
+        handle=".drag-handle"
+        :animation="200"
+      >
         <template #item="{ element, index }">
-          <div class="mb-12px flex items-center gap-12px rounded border p-12px">
-            <Icon icon="ic:round-drag-indicator" class="drag-handle cursor-move text-gray-400" />
-            <span class="w-90px shrink-0 text-gray-600">第{{ index + 1 }}优先级</span>
-            <el-tag :type="getStrategyTagType(element.strategy)" effect="plain">
-              {{ getStrategyLabel(element.strategy) }}
-            </el-tag>
-            <span class="text-12px text-gray-500">{{ getStrategyHint(element.strategy) }}</span>
+          <div class="priority-card">
+            <span class="drag-handle" aria-hidden="true">
+              <Icon icon="ic:round-drag-indicator" :size="32" />
+            </span>
+            <span class="priority-number" aria-hidden="true">{{ index + 1 }}</span>
+            <div class="priority-content">
+              <div class="priority-heading">
+                <span class="priority-label">第{{ index + 1 }}优先级</span>
+                <el-select
+                  :model-value="element.strategy"
+                  :aria-label="`第${index + 1}优先级`"
+                  class="priority-select"
+                  size="large"
+                  @change="changePriority(index, $event)"
+                >
+                  <el-option
+                    v-for="(meta, strategy) in ROUTE_STRATEGY_META"
+                    :key="strategy"
+                    :label="meta.label"
+                    :value="strategy"
+                  />
+                </el-select>
+              </div>
+              <p class="priority-hint">{{ getStrategyHint(element.strategy) }}</p>
+            </div>
           </div>
         </template>
       </draggable>
@@ -175,6 +216,8 @@ import { resolveRuleProducts } from './products'
 
 defineOptions({ name: 'RoutingRuleForm' })
 
+const NEW_RULE_PROJECT_STATUSES = ['DRAFT', 'ACTIVE']
+
 interface CodeNameOption {
   code: string
   name: string
@@ -203,8 +246,6 @@ const createPriorities = () => [
   { id: 'COMPOSITE', strategy: 'COMPOSITE' as RouteStrategy }
 ]
 const createWeights = () => ({ stability: 40, price: 30, timeliness: 30 })
-const getStrategyLabel = (value?: RouteStrategy) =>
-  (value && ROUTE_STRATEGY_META[value]?.label) || '-'
 const getStrategyHint = (value?: RouteStrategy) =>
   (value && ROUTE_STRATEGY_META[value]?.hint) || ''
 
@@ -261,14 +302,29 @@ const productScope = computed(() => ({
   projectCodes: formData.projectCodes,
   productTypeCodes: formData.productTypeCodes
 }))
+const projectBuyerCodes = computed(() =>
+  formData.ruleCode && !formData.distributorCodes?.length ? undefined : formData.distributorCodes ?? []
+)
+const productTypeProjectCodes = computed(() =>
+  formData.ruleCode && !formData.projectCodes?.length ? undefined : formData.projectCodes ?? []
+)
+const resetProjectScope = () => {
+  formData.projectCodes = []
+  formData.productTypeCodes = []
+}
 const showWeights = computed(() => formData.priorities.some((item) => item.strategy === 'COMPOSITE'))
 const weightSum = computed(
   () => (formData.weights.stability || 0) + (formData.weights.price || 0) + (formData.weights.timeliness || 0)
 )
-const getStrategyTagType = (strategy?: string) => {
-  if (strategy === 'STABLE') return 'success'
-  if (strategy === 'PRICE') return 'warning'
-  return undefined
+const changePriority = (index: number, strategy: RouteStrategy) => {
+  const priorities = [...formData.priorities]
+  const otherIndex = priorities.findIndex((item) => item.strategy === strategy)
+  if (otherIndex < 0 || otherIndex === index || !priorities[index]) return
+
+  const current = priorities[index]
+  priorities[index] = priorities[otherIndex]
+  priorities[otherIndex] = current
+  formData.priorities = priorities
 }
 const selectedSupplierNames = computed(() =>
   (formData.supplierCodes || []).map((code, index) => {
@@ -462,3 +518,72 @@ const open = async (ruleCode?: string) => {
 
 defineExpose({ open })
 </script>
+
+<style scoped>
+.priority-list {
+  display: grid;
+  gap: 12px;
+}
+
+.priority-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color);
+  border-radius: 8px;
+}
+
+.drag-handle {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--el-text-color-placeholder);
+  cursor: grab;
+  touch-action: none;
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+.priority-number {
+  display: grid;
+  flex: 0 0 40px;
+  height: 40px;
+  place-items: center;
+  font-size: 18px;
+  font-weight: 600;
+  color: #fff;
+  background: #9af000;
+  border-radius: 50%;
+}
+
+.priority-content {
+  min-width: 0;
+  color: var(--el-text-color-primary);
+}
+
+.priority-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+}
+
+.priority-label {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.priority-select {
+  width: 204px;
+  max-width: 100%;
+}
+
+.priority-hint {
+  margin: 8px 0 0;
+  font-size: 16px;
+  line-height: 1.5;
+}
+</style>

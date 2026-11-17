@@ -7,14 +7,19 @@
       该规则适用全部商品。下方展示当前可配置的商品。
     </div>
     <RuleProductTable v-loading="loading" :rows="rows" :max-height="480" />
-    <Pagination
-      v-model:page="pageNo"
-      v-model:limit="pageSize"
-      :total="total"
-      @pagination="loadProducts"
-    />
     <template #footer>
-      <el-button @click="visible = false">关闭</el-button>
+      <div class="flex items-center justify-between gap-12px">
+        <div v-if="total > 0" class="min-w-0 flex justify-start overflow-x-auto">
+          <Pagination
+            v-model:page="pageNo"
+            v-model:limit="pageSize"
+            class="!my-0"
+            :total="total"
+            @pagination="loadProducts"
+          />
+        </div>
+        <el-button class="ml-auto shrink-0" @click="visible = false">关闭</el-button>
+      </div>
     </template>
   </el-dialog>
 </template>
