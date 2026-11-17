@@ -39,7 +39,7 @@ export interface RouteRuleVO {
   weights: RouteWeightVO
   status: RouteRuleStatus
   updater?: string
-  updateTime?: string
+  updateTime?: string | number
   productMode?: ScopeMode
   skuCodes?: string[]
   policyVersionId?: number

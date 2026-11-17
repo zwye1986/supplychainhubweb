@@ -175,7 +175,9 @@
       <el-table-column label="更新人" min-width="100">
         <template #default="{ row }">{{ formatUpdater(row.updater) }}</template>
       </el-table-column>
-      <el-table-column label="更新时间" prop="updateTime" min-width="170" />
+      <el-table-column label="更新时间" prop="updateTime" min-width="170">
+        <template #default="{ row }">{{ formatNullableDate(row.updateTime) }}</template>
+      </el-table-column>
       <el-table-column label="操作" fixed="right" width="140">
         <template #default="{ row }">
           <el-button link type="primary" @click="openForm(row.ruleCode)">编辑</el-button>
@@ -201,6 +203,7 @@ import { DistributorApi } from '@/api/supplier/distribution'
 import { SupplierApi } from '@/api/supplier/manage'
 import { getSimpleUserList } from '@/api/system/user'
 import { getDictLabel, getStrDictOptions } from '@/utils/dict'
+import { formatNullableDate } from '@/utils/formatTime'
 import RuleForm from './RuleForm.vue'
 import RuleProductsDialog from './RuleProductsDialog.vue'
 

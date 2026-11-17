@@ -126,6 +126,15 @@ async function mount(api = {}, file = 'RuleForm.vue') {
         return { getStrDictOptions: () => [], getDictLabel: (_, value) => value }
       if (name === '@/utils/money')
         return { formatCentsYuan: (value) => (value == null ? '-' : (value / 100).toFixed(2)) }
+      if (name === '@/utils/formatTime') {
+        const exports = {}
+        const source = fs.readFileSync('src/utils/formatTime.ts', 'utf8')
+        const { outputText } = ts.transpileModule(source, {
+          compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true }
+        })
+        vm.runInNewContext(outputText, { exports, require })
+        return exports
+      }
       if (name === './products') {
         const productExports = {}
         const source = fs.readFileSync('src/views/supplier/routing/rule/products.ts', 'utf8')
@@ -289,7 +298,7 @@ test('规则列表按行版本查看商品，启停失败会报告错误', async
       getPage: async () => ({
         list: [
           detail({ protectedRule: true, ruleCode: 'GLOBAL_DEFAULT', productMode: 'ALL' }),
-          detail()
+          detail({ updateTime: String(new Date(2026, 10, 17, 9, 30).getTime()) })
         ],
         total: 2
       }),
@@ -301,6 +310,10 @@ test('规则列表按行版本查看商品，启停失败会报告错误', async
   )
   try {
     await flush()
+    const updateTimeColumn = ui.find(
+      (target) => target.type === 'ElTableColumn' && target.props.label === '更新时间'
+    )
+    assert.match(ui.text(updateTimeColumn), /2026-11-17 09:30:00/)
     await ui.click('全部')
     const [, openedRule] = ui.calls.find(([name]) => name === 'RuleProductsDialog')
     assert.equal(openedRule.ruleCode, 'GLOBAL_DEFAULT')
