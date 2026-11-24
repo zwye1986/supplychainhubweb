@@ -403,13 +403,19 @@ export const ProjectApi = {
     })
   },
 
-  /** 项目名称下拉：GET /projects?view=simple，返回 {projectCode,projectName}[] */
-  getProjectNameList: async () => {
-    const data = await request.get({
-      url: '/supply-chain/projects',
-      params: { view: 'simple' }
-    })
-    return mapProjectSimpleList(data)
+  /** 传入分销商编码时仅查关联项目，空数组表示暂无可查范围。 */
+  getProjectNameList: async (buyerCodes?: string[], status?: string[]) => {
+    const filters = buyerCodes
+      ? [...new Set(buyerCodes.map((code) => code.trim()).filter(Boolean))]
+      : [undefined]
+    const pages = await Promise.all(
+      filters.map((buyerCode) => request.get({
+        url: '/supply-chain/projects',
+        params: compactProjectPageParams({ view: 'simple', buyerCode, status })
+      }))
+    )
+    const projects = new Map(pages.flatMap(mapProjectSimpleList).map((item) => [item.projectCode, item]))
+    return Array.from(projects.values())
       .filter((item) => item.projectName)
       .map((item) => ({
         value: item.projectName,

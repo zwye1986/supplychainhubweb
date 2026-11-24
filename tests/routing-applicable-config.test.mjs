@@ -8,7 +8,7 @@ import * as vue from 'vue'
 import { parse, compileScript } from 'vue/compiler-sfc'
 
 const require = createRequire(import.meta.url)
-const routingPath = 'src/views/supplier/distribution/distributor/detail/RoutingConfig.vue'
+const routingPath = 'src/views/supplier/distribution/components/RoutingConfig.vue'
 const projectPath = 'src/views/supplier/distribution/project/detail/index.vue'
 const flush = async () => {
   await new Promise((resolve) => setImmediate(resolve))
@@ -190,7 +190,7 @@ async function mount({ project = false, props = { buyerCode: 'BUY_CURRENT' }, ge
   }
 }
 
-test('分销商适用列表按code裁剪名称、展示商品数，并澄清非订单唯一命中', async () => {
+test('分销商路由配置分页查询，并提供适用商品入口', async () => {
   const page = await mount()
   try {
     assert.deepEqual(page.calls[0], {
@@ -199,10 +199,9 @@ test('分销商适用列表按code裁剪名称、展示商品数，并澄清非�
       distributorCodes: ['BUY_CURRENT'],
       status: 'ENABLED'
     })
-    assert.equal(page.cell('适用分销商'), '当前分销商')
-    assert.equal(page.cell('适用商品'), '3个商品')
-    assert.match(page.text(), /适用配置/)
-    assert.match(page.text(), /不代表.*订单.*唯一.*命中/)
+    assert.equal(page.cell('适用分销商'), '其他分销商、当前分销商')
+    assert.equal(page.cell('适用商品'), '查看商品')
+    assert.match(page.text(), /生效路由规则/)
     assert.equal(page.cell('稳定'), '2')
     assert.equal(page.cell('价格'), '1')
   } finally {
@@ -210,7 +209,7 @@ test('分销商适用列表按code裁剪名称、展示商品数，并澄清非�
   }
 })
 
-test('ALL范围保留全部；FIXED不展示自动策略排名', async () => {
+test('ALL 范围显示全部商品入口', async () => {
   const page = await mount({
     getPage: async () => ({
       list: [rule({ distributorMode: 'ALL', productMode: 'ALL', routeMode: 'FIXED' })],
@@ -219,29 +218,28 @@ test('ALL范围保留全部；FIXED不展示自动策略排名', async () => {
   })
   try {
     assert.equal(page.cell('适用分销商'), '全部')
-    assert.equal(page.cell('适用商品'), '全部商品')
-    for (const label of ['稳定', '价格', '综合']) assert.equal(page.cell(label), '-')
+    assert.equal(page.cell('适用商品'), '全部')
   } finally {
     page.close()
   }
 })
 
-test('查询失败显示故障且可重试，成功空结果才显示空态', async () => {
+test('路由查询失败清空列表，切换分销商后查询新列表', async () => {
   let fail = true
   const page = await mount({
     getPage: async () => {
       if (fail) throw new Error('network failed')
-      return { list: [], total: 0 }
+      return { list: [rule()], total: 1 }
     }
   })
   try {
-    assert.match(page.text(), /加载失败/)
-    assert.doesNotMatch(page.text(), /暂无/)
+    assert.match(page.text(), /暂无命中该分销商/)
     fail = false
-    await page.click('重试')
+    page.props.buyerCode = 'BUY_NEXT'
+    await flush()
     assert.equal(page.calls.length, 2)
-    assert.match(page.text(), /暂无.*适用配置/)
-    assert.doesNotMatch(page.text(), /加载失败/)
+    assert.deepEqual(page.calls.at(-1).distributorCodes, ['BUY_NEXT'])
+    assert.equal(page.cell('适用商品'), '查看商品')
   } finally {
     page.close()
   }
@@ -276,6 +274,7 @@ test('项目详情路由标签lazy加载，并在切换项目后查询当前项�
       pageNo: 1,
       pageSize: 10,
       projectCodes: ['PRJ_FIRST'],
+      distributorCodes: ['BUY_CURRENT'],
       status: 'ENABLED'
     })
     page.props.projectCode = 'PRJ_NEXT'

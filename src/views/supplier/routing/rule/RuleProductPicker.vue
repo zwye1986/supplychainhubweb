@@ -1,176 +1,124 @@
 <template>
-  <el-dialog
-    :model-value="modelValue"
-    title="选择平台 SKU"
-    width="1200px"
-    append-to-body
-    @update:model-value="cancel"
-  >
-    <div class="mb-12px flex gap-12px">
-      <el-input
-        v-model="query.keyword"
-        placeholder="SKU / SPU 编码或名称"
-        clearable
-        @keyup.enter="search"
-      />
-      <el-button :disabled="loading" @click="search">查询</el-button>
-      <span class="shrink-0">已选 {{ selectedCodes.size }} 个 SKU</span>
-    </div>
-    <el-alert v-if="loadError" title="商品加载失败，请重试" type="error" :closable="false">
-      <el-button :loading="loading" @click="loadProducts">重试</el-button>
+  <el-dialog v-model="visible" title="新增商品" width="min(1350px, 94vw)" append-to-body>
+    <el-form :inline="true" @submit.prevent="search">
+      <el-form-item label="关键词">
+        <el-input v-model="keyword" placeholder="请输入商品关键词" clearable />
+      </el-form-item>
+      <el-form-item>
+        <el-button native-type="submit" type="primary">搜索</el-button>
+      </el-form-item>
+    </el-form>
+    <el-alert v-if="loadError" class="mb-12px" title="商品列表加载失败" type="error" :closable="false">
+      <el-button link type="primary" @click="loadProducts">重试</el-button>
     </el-alert>
-    <div v-else v-loading="loading">
-      <el-table
-        ref="tableRef"
-        :data="rows"
-        row-key="skuCode"
-        @selection-change="handleSelectionChange"
-      >
-        <el-table-column type="selection" width="48" />
-        <el-table-column prop="skuCode" label="SKU 编码" min-width="160" />
-        <el-table-column prop="skuName" label="SKU 名称" min-width="160" />
-        <el-table-column prop="spuCode" label="SPU 编码" min-width="160" />
-        <el-table-column prop="spuName" label="SPU 名称" min-width="160" />
-        <el-table-column prop="productTypeName" label="商品类型" min-width="110" />
-        <el-table-column prop="primaryCategoryName" label="分类" min-width="110" />
-        <el-table-column prop="brandName" label="品牌" min-width="110" />
-        <el-table-column label="市场价（元）" min-width="120">
-          <template #default="{ row }">{{ formatCentsYuan(row.marketPrice) }}</template>
-        </el-table-column>
-        <el-table-column label="建议销售价（元）" min-width="180">
+    <RuleProductTable v-loading="loading" :rows="rows" :max-height="480">
+      <template #selection>
+        <el-table-column label="选择" width="60" align="center">
           <template #default="{ row }">
-            {{ formatCentsYuan(row.suggestedSalePrice) }}
-            <span v-if="row.suggestedSalePrice == null">{{
-              row.suggestedSalePriceUnavailableReason ||
-              row.suggestedSalePriceStatus ||
-              '建议价不可用'
-            }}</span>
+            <el-checkbox
+              :model-value="selected.has(row.skuCode)"
+              :disabled="Boolean(row.unavailableReason) && !selected.has(row.skuCode)"
+              :aria-label="row.skuName || row.skuCode"
+              @change="toggleProduct(row, $event === true)"
+            />
           </template>
         </el-table-column>
-        <el-table-column prop="totalInventory" label="平台库存" min-width="100" />
-        <el-table-column prop="fulfillmentTypeDisplay" label="履约类型" min-width="120" />
-        <el-table-column prop="unavailableReason" label="商品不可用原因" min-width="160" />
-      </el-table>
-      <Pagination
-        v-model:page="query.pageNo"
-        v-model:limit="query.pageSize"
-        :total="total"
-        @pagination="loadProducts"
-      />
-    </div>
+      </template>
+    </RuleProductTable>
     <template #footer>
-      <el-button @click="cancel">取消</el-button>
-      <el-button type="primary" :disabled="loading || loadError" @click="confirm">确定</el-button>
+      <div class="flex items-center justify-between gap-12px">
+        <div v-if="total > DEFAULT_PAGE_SIZE" class="min-w-0 flex justify-start overflow-x-auto">
+          <Pagination
+            v-model:page="pageNo"
+            v-model:limit="pageSize"
+            class="!my-0"
+            :total="total"
+            @pagination="loadProducts"
+          />
+        </div>
+        <div class="ml-auto flex shrink-0 items-center">
+          <span class="mr-12px">已选 {{ selected.size }} 个 SKU</span>
+          <div>
+            <el-button @click="visible = false">取消</el-button>
+            <el-button type="primary" @click="confirm">确定</el-button>
+          </div>
+        </div>
+      </div>
     </template>
   </el-dialog>
 </template>
 
 <script setup lang="ts">
-import { nextTick, reactive, ref, watch } from 'vue'
-import type { ElTable } from 'element-plus'
-import { RoutingApi, type RoutingProductVO } from '@/api/routing'
-import { formatCentsYuan } from '@/utils/money'
+import { RoutingApi, type RouteProductScope, type RouteProductVO } from '@/api/routing'
+import RuleProductTable from './RuleProductTable.vue'
 
-/** 暂存全量 SKU 身份，翻页仅修改本页差分。
- * 设计：docs/superpowers/specs/2026-11-09-routing-sku-configuration-detailed-design.md#9-前端状态与交互。
- */
-const props = defineProps<{
-  modelValue: boolean
-  skuCodes: string[]
-  distributorCodes?: string[]
-  projectCodes?: string[]
-  productTypeCodes?: string[]
-}>()
-const emit = defineEmits<{
-  'update:modelValue': [value: boolean]
-  confirm: [codes: string[], rows: RoutingProductVO[]]
-}>()
-const query = reactive({ keyword: '', pageNo: 1, pageSize: 20 })
-const tableRef = ref<InstanceType<typeof ElTable>>()
-const rows = ref<RoutingProductVO[]>([])
-const total = ref(0)
+const emit = defineEmits<{ confirm: [products: RouteProductVO[]] }>()
+const DEFAULT_PAGE_SIZE = 10
+const visible = ref(false)
 const loading = ref(false)
 const loadError = ref(false)
-const selectedCodes = ref(new Set<string>())
-const rowCache = new Map<string, RoutingProductVO>()
-let restoringSelection = false
-// 目录切换、查询与分页可交错，只允许最近一次查询更新候选与勾选状态。
-let loadSequence = 0
+const keyword = ref('')
+const appliedKeyword = ref('')
+const scope = ref<RouteProductScope>({})
+const pageNo = ref(1)
+const pageSize = ref(DEFAULT_PAGE_SIZE)
+const total = ref(0)
+const rows = ref<RouteProductVO[]>([])
+const selected = ref(new Map<string, RouteProductVO>())
 
+let requestId = 0
 const loadProducts = async () => {
-  const sequence = ++loadSequence
+  const currentRequest = ++requestId
+  rows.value = []
   loading.value = true
   loadError.value = false
-  restoringSelection = true
   try {
-    const result = await RoutingApi.getProductOptions({
-      ...query,
-      distributorCodes: props.distributorCodes,
-      projectCodes: props.projectCodes,
-      productTypeCodes: props.productTypeCodes
+    const data = await RoutingApi.getProductOptions({
+      ...scope.value,
+      pageNo: pageNo.value,
+      pageSize: pageSize.value,
+      keyword: appliedKeyword.value || undefined
     })
-    if (sequence !== loadSequence) return
-    rows.value = result.list
-    total.value = result.total
-    result.list.forEach((row) => rowCache.set(row.skuCode, row))
-    await nextTick()
-    if (sequence !== loadSequence) return
-    tableRef.value?.clearSelection()
-    result.list.forEach((row) =>
-      tableRef.value?.toggleRowSelection(row, selectedCodes.value.has(row.skuCode))
-    )
-  } catch {
-    // 此边界承担加载失败展示与显式重试，不把故障转成正常空目录。
-    if (sequence === loadSequence) loadError.value = true
-  } finally {
-    if (sequence === loadSequence) {
-      restoringSelection = false
-      loading.value = false
+    if (currentRequest !== requestId) return
+    rows.value = data?.list || []
+    for (const row of rows.value) {
+      if (selected.value.has(row.skuCode)) selected.value.set(row.skuCode, row)
     }
+    total.value = data?.total || 0
+  } catch {
+    if (currentRequest !== requestId) return
+    total.value = 0
+    loadError.value = true
+  } finally {
+    if (currentRequest === requestId) loading.value = false
   }
 }
 
-const handleSelectionChange = (selection: RoutingProductVO[]) => {
-  if (restoringSelection || loading.value || loadError.value) return
-  const pageCodes = new Set(selection.map((row) => row.skuCode))
-  rows.value.forEach((row) => {
-    if (pageCodes.has(row.skuCode)) selectedCodes.value.add(row.skuCode)
-    else selectedCodes.value.delete(row.skuCode)
-  })
-}
 const search = () => {
-  query.pageNo = 1
-  return loadProducts()
-}
-const cancel = () => emit('update:modelValue', false)
-const confirm = () => {
-  if (loading.value || loadError.value) return
-  const codes = [...selectedCodes.value]
-  emit(
-    'confirm',
-    codes,
-    codes.flatMap((code) => (rowCache.has(code) ? [rowCache.get(code)!] : []))
-  )
-  emit('update:modelValue', false)
+  appliedKeyword.value = keyword.value.trim()
+  pageNo.value = 1
+  void loadProducts()
 }
 
-watch(
-  () => props.modelValue,
-  (visible) => {
-    if (!visible) return
-    selectedCodes.value = new Set(props.skuCodes)
-    rowCache.clear()
-    query.keyword = ''
-    query.pageNo = 1
-    void loadProducts()
-  },
-  { immediate: true }
-)
-watch(
-  () => [props.distributorCodes, props.projectCodes, props.productTypeCodes],
-  () => {
-    if (props.modelValue) void search()
-  },
-  { deep: true }
-)
+const toggleProduct = (row: RouteProductVO, checked: boolean) => {
+  if (!checked) selected.value.delete(row.skuCode)
+  else if (!row.unavailableReason) selected.value.set(row.skuCode, row)
+}
+
+const confirm = () => {
+  emit('confirm', Array.from(selected.value.values()))
+  visible.value = false
+}
+
+const open = (products: RouteProductVO[], productScope: RouteProductScope) => {
+  selected.value = new Map(products.map((row) => [row.skuCode, row]))
+  scope.value = productScope
+  keyword.value = ''
+  pageSize.value = DEFAULT_PAGE_SIZE
+  total.value = 0
+  visible.value = true
+  search()
+}
+
+defineExpose({ open })
 </script>

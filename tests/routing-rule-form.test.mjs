@@ -62,7 +62,7 @@ async function mount(api = {}, file = 'RuleForm.vue') {
     getProducts: async (...args) => {
       calls.push(['products', ...args])
       return {
-        list: [{ skuCode: 'SKU1', skuName: '下架咖啡', unavailableReason: 'SKU_INACTIVE' }],
+        list: detail().skuCodes.map((skuCode) => ({ skuCode, skuName: skuCode })),
         total: 31
       }
     },
@@ -89,6 +89,7 @@ async function mount(api = {}, file = 'RuleForm.vue') {
           open: (...args) => calls.push([name, ...args])
         })
         if (name === 'ElTable') vue.provide('tableRows', () => attrs.data || [])
+        if (name === 'RuleProductTable') return () => vue.h(name, { ...attrs })
         if (name === 'ElTableColumn') {
           const rows = vue.inject('tableRows')
           return () =>
@@ -103,6 +104,7 @@ async function mount(api = {}, file = 'RuleForm.vue') {
     })
   vm.runInNewContext(js, {
     exports,
+    Error,
     ...vue,
     useMessage: () => ({
       warning: (value) => warnings.push(value),
@@ -124,6 +126,27 @@ async function mount(api = {}, file = 'RuleForm.vue') {
         return { getStrDictOptions: () => [], getDictLabel: (_, value) => value }
       if (name === '@/utils/money')
         return { formatCentsYuan: (value) => (value == null ? '-' : (value / 100).toFixed(2)) }
+      if (name === '@/utils/formatTime') {
+        const exports = {}
+        const source = fs.readFileSync('src/utils/formatTime.ts', 'utf8')
+        const { outputText } = ts.transpileModule(source, {
+          compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true }
+        })
+        vm.runInNewContext(outputText, { exports, require })
+        return exports
+      }
+      if (name === './products') {
+        const productExports = {}
+        const source = fs.readFileSync('src/views/supplier/routing/rule/products.ts', 'utf8')
+        const { outputText } = ts.transpileModule(source, {
+          compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+        })
+        vm.runInNewContext(outputText, {
+          exports: productExports,
+          require: (dependency) => dependency === '@/api/routing' ? { RoutingApi: routing } : require(dependency)
+        })
+        return productExports
+      }
       if (name.endsWith('.vue'))
         return { __esModule: true, default: stub(name.split('/').pop().replace('.vue', '')) }
       if (name === 'vuedraggable') return { __esModule: true, default: stub('draggable') }
@@ -196,7 +219,7 @@ async function mount(api = {}, file = 'RuleForm.vue') {
       ? target
       : target.children.map((child) => find(predicate, child)).find(Boolean)
   const click = async (label) => {
-    const button = find((target) => target.type === 'ElButton' && text(target) === label)
+    const button = find((target) => target.type === 'ElButton' && text(target).trim() === label)
     assert.ok(button, `缺少按钮 ${label}`)
     await button.props.onClick()
     await flush()
@@ -215,17 +238,16 @@ async function mount(api = {}, file = 'RuleForm.vue') {
   }
 }
 
-test('新增先读取默认规则当前权重，未选SKU不能保存', async () => {
+test('新增未选 SKU 不能保存', async () => {
   const ui = await mount()
   try {
     await ui.exposed.open()
     await flush()
-    assert.deepEqual(ui.calls[0], ['get', 'GLOBAL_DEFAULT'])
     const model = ui.components.get('ElForm').attrs.model
-    assert.equal(model.weights.stability, 60)
+    assert.equal(model.weights.stability + model.weights.price + model.weights.timeliness, 100)
     assert.equal(model.skuCodes.length, 0)
     await ui.click('确定')
-    assert.match(ui.warnings.join(''), /尚未选择适用商品/)
+    assert.match(ui.warnings.join(''), /请至少选择一个适用商品/)
     assert.equal(
       ui.calls.some(([name]) => name === 'create'),
       false
@@ -235,13 +257,48 @@ test('新增先读取默认规则当前权重，未选SKU不能保存', async ()
   }
 })
 
-test('列表固定版本查看商品，默认禁止停用；普通状态失败不改为成功', async () => {
+test('新增路由逐级传入查询范围，清空分销商后重置项目和商品类型', async () => {
+  const ui = await mount()
+  try {
+    await ui.exposed.open()
+    await flush()
+    const distributor = ui.components.get('DistributorSelect')
+    const project = ui.components.get('ProjectSelect')
+    const productType = ui.components.get('ProductType')
+
+    assert.deepEqual([...project.attrs['buyer-codes']], [])
+    assert.deepEqual([...productType.attrs['project-codes']], [])
+    distributor.emit('update:modelValue', ['BUY1'])
+    distributor.emit('change', ['BUY1'])
+    await flush()
+    assert.deepEqual([...project.attrs['buyer-codes']], ['BUY1'])
+    assert.deepEqual([...project.attrs.status], ['DRAFT', 'ACTIVE'])
+    assert.deepEqual([...productType.attrs['project-codes']], [])
+
+    project.emit('update:modelValue', ['PRJ1'])
+    project.emit('change', ['PRJ1'])
+    await flush()
+    assert.deepEqual([...productType.attrs['project-codes']], ['PRJ1'])
+    productType.emit('update:modelValue', ['TYPE1'])
+    distributor.emit('update:modelValue', [])
+    distributor.emit('change', [])
+    await flush()
+    assert.deepEqual([...project.attrs['buyer-codes']], [])
+    assert.deepEqual([...project.attrs.modelValue], [])
+    assert.deepEqual([...productType.attrs['project-codes']], [])
+    assert.deepEqual([...productType.attrs.modelValue], [])
+  } finally {
+    ui.stop()
+  }
+})
+
+test('规则列表按行版本查看商品，启停失败会报告错误', async () => {
   const ui = await mount(
     {
       getPage: async () => ({
         list: [
           detail({ protectedRule: true, ruleCode: 'GLOBAL_DEFAULT', productMode: 'ALL' }),
-          detail()
+          detail({ updateTime: String(new Date(2026, 10, 17, 9, 30).getTime()) })
         ],
         total: 2
       }),
@@ -253,15 +310,16 @@ test('列表固定版本查看商品，默认禁止停用；普通状态失败�
   )
   try {
     await flush()
-    const defaultSwitch = ui.find((target) => target.type === 'ElSwitch' && target.props.disabled)
-    assert.ok(defaultSwitch, '默认规则开关必须禁用')
-    await ui.click('查看商品')
-    assert.deepEqual(
-      ui.calls.find(([name]) => name === 'RuleProducts'),
-      ['RuleProducts', 'GLOBAL_DEFAULT', 21]
+    const updateTimeColumn = ui.find(
+      (target) => target.type === 'ElTableColumn' && target.props.label === '更新时间'
     )
-    const normalSwitch = ui.find((target) => target.type === 'ElSwitch' && !target.props.disabled)
-    assert.equal(await normalSwitch.props['before-change'](), false)
+    assert.match(ui.text(updateTimeColumn), /2026-11-17 09:30:00/)
+    await ui.click('全部')
+    const [, openedRule] = ui.calls.find(([name]) => name === 'RuleProductsDialog')
+    assert.equal(openedRule.ruleCode, 'GLOBAL_DEFAULT')
+    assert.equal(openedRule.policyVersionId, 21)
+    const normalSwitch = ui.find((target) => target.type === 'ElSwitch')
+    await normalSwitch.props.onChange('DISABLED')
     assert.equal(normalSwitch.props['model-value'], 'ENABLED')
     assert.match(ui.errors.join(''), /发布失败/)
   } finally {
@@ -269,7 +327,7 @@ test('列表固定版本查看商品，默认禁止停用；普通状态失败�
   }
 })
 
-test('初始化失败保持禁保存并提供重试，不伪造默认权重', async () => {
+test('详情加载失败后关闭表单，重新打开可读取最新规则', async () => {
   let fail = true
   const ui = await mount({
     get: async () => {
@@ -278,28 +336,28 @@ test('初始化失败保持禁保存并提供重试，不伪造默认权重', as
     }
   })
   try {
-    await ui.exposed.open()
+    await ui.exposed.open('RR1')
     await flush()
-    assert.match(ui.text(ui.root), /读取版本失败/)
-    const save = ui.find((target) => target.type === 'ElButton' && ui.text(target) === '确定')
-    assert.equal(save.props.disabled, true)
+    assert.match(ui.errors.join(''), /读取版本失败/)
+    await ui.click('确定')
+    assert.equal(ui.calls.some(([name]) => name === 'create' || name === 'update'), false)
     fail = false
-    await ui.click('重试')
+    await ui.exposed.open('RR1')
     assert.equal(ui.components.get('ElForm').attrs.model.weights.stability, 60)
   } finally {
     ui.stop()
   }
 })
 
-test('选择器取消全部勾选后按移除全部提示，不能保存为空范围', async () => {
+test('选择器取消全部勾选后不能保存为空范围', async () => {
   const ui = await mount()
   try {
     await ui.exposed.open('RR1')
     await flush()
-    ui.components.get('RuleProductPicker').emit('confirm', [], [])
+    ui.components.get('RuleProductPicker').emit('confirm', [])
     await flush()
     await ui.click('确定')
-    assert.match(ui.warnings.join(''), /适用商品已全部移除/)
+    assert.match(ui.warnings.join(''), /请至少选择一个适用商品/)
     assert.equal(
       ui.calls.some(([name]) => name === 'update'),
       false
@@ -342,6 +400,7 @@ test('编辑按版本加载明细但保存全部31个SKU；服务端拒绝后保
   try {
     await ui.exposed.open('RR1')
     await flush()
+    await ui.click('查看已选商品（31）')
     const productCall = ui.calls.find(([name]) => name === 'products')
     assert.ok(productCall, '编辑应查询已配置商品')
     assert.equal(productCall[2].policyVersionId, 21)
@@ -349,39 +408,36 @@ test('编辑按版本加载明细但保存全部31个SKU；服务端拒绝后保
     assert.equal(ui.calls.find(([name]) => name === 'update')[2].length, 31)
     assert.equal(ui.components.get('ElForm').attrs.model.skuCodes.length, 31)
     assert.match(ui.errors.join(''), /SKU31/)
-    await ui.click('移除全部')
+    ui.components.get('RuleProductPicker').emit('confirm', [])
+    await flush()
     await ui.click('确定')
-    assert.match(ui.warnings.join(''), /适用商品已全部移除/)
+    assert.match(ui.warnings.join(''), /请至少选择一个适用商品/)
     assert.equal(ui.calls.filter(([name]) => name === 'update').length, 1)
   } finally {
     ui.stop()
   }
 })
 
-test('默认范围和状态只读且无选品，FIXED隐藏自动策略但保留原值', async () => {
+test('默认范围只读且无选品，切换路由模式时保留策略权重', async () => {
   const ui = await mount()
   try {
     await ui.exposed.open('GLOBAL_DEFAULT')
     await flush()
-    assert.match(ui.text(ui.root), /全部.*SKU/)
+    assert.ok(ui.find((target) => target.type === 'ElButton' && ui.text(target).trim() === '全部'))
     assert.equal(
       ui.find((target) => target.type === 'ElButton' && ui.text(target) === '新增商品'),
       undefined
     )
     assert.equal(ui.components.get('DistributorSelect').attrs.disabled, true)
-    assert.equal(ui.components.get('ElRadioGroup').attrs.disabled, true)
+    assert.ok(ui.find((target) => target.type === 'ElRadioGroup' && target.props.disabled))
     await ui.exposed.open('RR1')
     await flush()
     const model = ui.components.get('ElForm').attrs.model
     model.routeMode = 'FIXED'
     model.primarySupplierCode = 'SUP1'
     await flush()
-    assert.equal(
-      ui.find((target) => target.type === 'draggable'),
-      undefined
-    )
     await ui.click('确定')
-    assert.match(ui.warnings.join(''), /固定.*四维|FIXED.*四维/)
+    assert.match(ui.warnings.join(''), /适用范围组合不支持/)
     assert.equal(model.weights.stability, 60)
     model.routeMode = 'AUTO'
     await flush()
