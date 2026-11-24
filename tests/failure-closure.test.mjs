@@ -32,7 +32,7 @@ const base = {
   canRefulfillReroute: true,
   fundDisposition: { remainingAmount: 2002, committedAmount: 0, releasedAmount: 0 }
 }
-async function mount({ permissions, detail = {}, api = {} } = {}) {
+async function mount({ permissions, detail = {}, api = {}, summary: initialSummary = {} } = {}) {
   const calls = [],
     events = []
   const service = {
@@ -109,7 +109,7 @@ async function mount({ permissions, detail = {}, api = {} } = {}) {
       n.children = []
     },
     parentNode: (n) => n.parent,
-    nextSibling: () => null,
+    nextSibling: (n) => n.parent?.children[n.parent.children.indexOf(n) + 1] ?? null,
     patchProp: (n, k, _, v) => (n.props[k] = v),
     insert: (n, p, a) => {
       if (n.parent) n.parent.children.splice(n.parent.children.indexOf(n), 1)
@@ -119,7 +119,7 @@ async function mount({ permissions, detail = {}, api = {} } = {}) {
     },
     remove: (n) => n.parent.children.splice(n.parent.children.indexOf(n), 1)
   })
-  const summary = vue.ref({ caseNo: 'A', externalSupplierStatus: 'SUCCESS' })
+  const summary = vue.ref({ caseNo: 'A', externalSupplierStatus: 'SUCCESS', ...initialSummary })
   const app = renderer.createApp({
     render: () =>
       vue.h(exports.default, {
@@ -524,6 +524,237 @@ test('命令结果与完整历史展示目标供应商ID，保留各自新尝试
     await p.click('查看新尝试 BO_HISTORY')
     assert.ok(p.events.includes('BO2'))
     assert.ok(p.events.includes('BO_HISTORY'))
+  } finally {
+    p.stop()
+  }
+})
+
+test('卡管待退款保留预占，只能核实原单，即使旧操作资格全部为true', async () => {
+  const p = await mount({
+    detail: {
+      canVerifyOriginalOrder: true,
+      canVerify: false,
+      canConfirmFailure: true,
+      supplierOrderState: 'FAILED_FINAL',
+      supplierChargeState: 'REFUND_PENDING',
+      chargedAmountFen: '900719925474099301',
+      refundedAmountFen: '0',
+      supplierObservedVersion: '9007199254740993123',
+      supplierObservedAt: '2026-11-15T10:00:00+08:00',
+      supplierPaymentRecordId: 'PAY_CARD'
+    }
+  })
+  try {
+    assert.match(p.text(), /卡管履约已失败，退款未到账，采购商资金仍预占/)
+    assert.match(p.text(), /9007199254740993\.01/)
+    assert.match(p.text(), /9007199254740993123/)
+    assert.match(p.text(), /2026-11-15T10:00:00\+08:00/)
+    assert.match(p.text(), /PAY_CARD/)
+    for (const label of ['人工确认失败', '同供应商重新采购', '按当前路由重新采购', '确认失败关单'])
+      assert.equal(p.button(label), undefined, label)
+    assert.doesNotMatch(p.text(), /人工处置以本人线下/)
+    await p.input('核实卡管原单')
+    await p.click('核实原单')
+    assert.equal(p.calls.filter(([k]) => k === 'verify').length, 1)
+    assert.equal(p.calls.filter(([k]) => ['manual', 'refulfill'].includes(k)).length, 0)
+  } finally {
+    p.stop()
+  }
+})
+
+test('卡管退款到账显示退款流水和服务端资金释放，不按退款状态推算释放', async () => {
+  const p = await mount({
+    detail: {
+      canVerifyOriginalOrder: false,
+      supplierOrderState: 'FAILED_FINAL',
+      supplierChargeState: 'REFUNDED',
+      chargedAmountFen: '2002',
+      refundedAmountFen: '2002',
+      refundRecordId: 'REFUND_CARD',
+      fundDisposition: { remainingAmount: 0, committedAmount: 0, releasedAmount: 2002 }
+    }
+  })
+  try {
+    assert.match(p.text(), /REFUND_CARD/)
+    assert.match(p.text(), /REFUNDED/)
+    assert.match(p.text(), /已释放 20\.02/)
+    assert.doesNotMatch(p.text(), /退款未到账/)
+    await p.input('核实')
+    assert.equal(p.button('核实原单').props.disabled, true)
+    assert.equal(p.button('人工确认失败'), undefined)
+  } finally {
+    p.stop()
+  }
+})
+
+test('卡管未知金额和观察不显示零；summary在详情未知时保持卡管门禁', async () => {
+  const p = await mount({
+    summary: { canVerifyOriginalOrder: false },
+    detail: { fundDisposition: null, canConfirmFailure: true }
+  })
+  try {
+    assert.match(p.text(), /未知/)
+    assert.doesNotMatch(p.text(), /0\.00/)
+    assert.equal(p.button('人工确认失败'), undefined)
+    assert.equal(p.button('确认失败关单'), undefined)
+    await p.input('核实')
+    assert.equal(p.button('核实原单').props.disabled, true)
+  } finally {
+    p.stop()
+  }
+})
+
+test('卡管无写权限不会发核实命令，无查询权限不读详情', async () => {
+  for (const permissions of [['query'], []]) {
+    let reads = 0
+    const p = await mount({
+      permissions,
+      summary: { canVerifyOriginalOrder: true },
+      api: {
+        detail: async () => {
+          reads++
+          return { ...base, canVerifyOriginalOrder: true }
+        }
+      }
+    })
+    try {
+      assert.equal(p.button('核实原单'), undefined)
+      assert.equal(p.calls.filter(([k]) => k === 'verify').length, 0)
+      assert.equal(reads, permissions.length)
+    } finally {
+      p.stop()
+    }
+  }
+})
+
+test('卡管刷新失败不回退为华昇人工按钮，切单后仍重新识别', async () => {
+  let fail = false
+  const p = await mount({
+    api: {
+      detail: async (caseNo) => {
+        if (fail) throw Error('read failed')
+        return { ...base, caseNo, ...(caseNo === 'A' ? { canVerifyOriginalOrder: true } : {}) }
+      }
+    }
+  })
+  try {
+    fail = true
+    await p.click('刷新核实结果')
+    assert.match(p.text(), /查询失败/)
+    assert.equal(!!p.button('人工确认失败'), false)
+    assert.equal(!!p.button('确认失败关单'), false)
+    fail = false
+    p.summary.value = { caseNo: 'B' }
+    await flush()
+    assert.ok(p.button('人工确认失败'))
+  } finally {
+    p.stop()
+  }
+})
+
+test('卡管迟到的旧读取不覆盖较新退款观察与操作资格', async () => {
+  let finish,
+    reads = 0
+  const p = await mount({
+    api: {
+      detail: async () => {
+        if (++reads === 1)
+          return new Promise((resolve) => {
+            finish = resolve
+          })
+        return {
+          ...base,
+          canVerifyOriginalOrder: false,
+          supplierChargeState: 'REFUNDED',
+          refundRecordId: 'NEW_REFUND'
+        }
+      }
+    }
+  })
+  try {
+    await p.click('刷新核实结果')
+    finish({ ...base, canVerifyOriginalOrder: true, supplierChargeState: 'REFUND_PENDING' })
+    await flush()
+    assert.match(p.text(), /NEW_REFUND/)
+    assert.doesNotMatch(p.text(), /REFUND_PENDING/)
+    await p.input('核实')
+    assert.equal(p.button('核实原单').props.disabled, true)
+  } finally {
+    p.stop()
+  }
+})
+
+test('核实UNKNOWN终结释放资格，可立即用新编号再次核实', async () => {
+  const sent = []
+  const p = await mount({
+    api: {
+      verify: async (_, data) => {
+        sent.push(snapshot(data))
+        return { actionNo: data.actionNo, executionStatus: 'UNKNOWN' }
+      },
+      action: async (_, actionNo) => ({ actionNo, executionStatus: 'UNKNOWN' })
+    }
+  })
+  try {
+    await p.input('核实原因')
+    await p.click('核实原单')
+    assert.equal(sent.length, 1)
+    assert.match(p.text(), /结果未知，本次资格已释放/)
+    assert.equal(p.button('重放原命令'), undefined)
+    assert.equal(p.button('核实原单').props.disabled, false)
+    await p.input('再次核实')
+    await p.click('核实原单')
+    assert.equal(sent.length, 2)
+    assert.notEqual(sent[0].actionNo, sent[1].actionNo)
+  } finally {
+    p.stop()
+  }
+})
+
+test('网络未知后刷新查到UNKNOWN终结，解锁新核实且不重发命令', async () => {
+  const sent = []
+  const p = await mount({
+    api: {
+      verify: async (_, data) => {
+        sent.push(snapshot(data))
+        throw Error('timeout')
+      },
+      action: async (_, actionNo) => ({ actionNo, executionStatus: 'UNKNOWN' })
+    }
+  })
+  try {
+    await p.input('核实原因')
+    await p.click('核实原单')
+    assert.ok(p.button('重放原命令'))
+    await p.click('刷新核实结果')
+    assert.deepEqual(p.events, ['changed'])
+    assert.equal(sent.length, 1)
+    assert.equal(p.button('重放原命令'), undefined)
+    assert.equal(p.button('核实原单').props.disabled, false)
+  } finally {
+    p.stop()
+  }
+})
+
+test('网络未知后重放查到UNKNOWN终结，清除pending不重发旧命令', async () => {
+  const sent = []
+  const p = await mount({
+    api: {
+      verify: async (_, data) => {
+        sent.push(snapshot(data))
+        throw Error('timeout')
+      },
+      action: async (_, actionNo) => ({ actionNo, executionStatus: 'UNKNOWN' })
+    }
+  })
+  try {
+    await p.input('核实原因')
+    await p.click('核实原单')
+    assert.equal(sent.length, 1)
+    await p.click('重放原命令')
+    assert.equal(sent.length, 1)
+    assert.equal(p.button('重放原命令'), undefined)
+    assert.equal(p.button('核实原单').props.disabled, false)
   } finally {
     p.stop()
   }

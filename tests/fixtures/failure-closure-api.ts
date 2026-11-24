@@ -5,6 +5,33 @@ import type {
   RefulfillMode
 } from '../../src/api/order/failure-closure'
 
+// 卡管样例只包含安全观察，不含凭据或资产；所有API仍在浏览器内执行。
+export const cardshopSamples: Record<string, Partial<CaseDetail>> = {
+  'cardshop-pending': {
+    canVerifyOriginalOrder: true,
+    supplierOrderState: 'FAILED_FINAL',
+    supplierChargeState: 'REFUND_PENDING',
+    chargedAmountFen: '900719925474099301',
+    refundedAmountFen: '0',
+    supplierPaymentRecordId: 'PAY_FIXTURE',
+    supplierObservedVersion: '9007199254740993123',
+    supplierObservedAt: '2026-11-15T10:00:00+08:00'
+  },
+  'cardshop-refunded': {
+    canVerifyOriginalOrder: false,
+    supplierOrderState: 'FAILED_FINAL',
+    supplierChargeState: 'REFUNDED',
+    chargedAmountFen: '2002',
+    refundedAmountFen: '2002',
+    supplierPaymentRecordId: 'PAY_FIXTURE',
+    refundRecordId: 'REFUND_FIXTURE',
+    supplierObservedVersion: '12',
+    supplierObservedAt: '2026-11-15T10:05:00+08:00',
+    fundDisposition: { remainingAmount: 0, committedAmount: 0, releasedAmount: 2002 }
+  },
+  'cardshop-unknown': { canVerifyOriginalOrder: true, fundDisposition: null }
+}
+export const fixtureCalls: { method: string; no: string; data: CaseCommand }[] = []
 export const hasPermission = (permissions: string[]) =>
   new URLSearchParams(location.search).get('permission') !== 'query' ||
   permissions.every((p) => p.endsWith(':query'))
@@ -51,22 +78,25 @@ export const CaseApi = {
           closed.has(caseNo) && history(caseNo)[0]?.commandType === 'OFFLINE_CONFIRM_FAILURE'
             ? 2002
             : 0
-      }
+      },
+      ...cardshopSamples[caseNo]
     }
   },
   actions: async (caseNo: string, { pageNo, pageSize }: { pageNo: number; pageSize: number }) => {
-    const rows: CaseAction[] = [
-      ...history(caseNo),
-      ...Array.from({ length: 23 }, (_, i) => ({
-        actionNo: `OLD_${i + 1}`,
-        commandType: 'VERIFY_ORIGIN',
-        executionStatus: 'SUCCEEDED',
-        externalSupplierStatus: 'SUCCESS',
-        completionSummary: '仅供应商观察，不代表本地已交付',
-        requestReason: '历史核实',
-        actorId: 7
-      }))
-    ]
+    const rows: CaseAction[] = cardshopSamples[caseNo]
+      ? history(caseNo)
+      : [
+          ...history(caseNo),
+          ...Array.from({ length: 23 }, (_, i) => ({
+            actionNo: `OLD_${i + 1}`,
+            commandType: 'VERIFY_ORIGIN',
+            executionStatus: 'SUCCEEDED',
+            externalSupplierStatus: 'SUCCESS',
+            completionSummary: '仅供应商观察，不代表本地已交付',
+            requestReason: '历史核实',
+            actorId: 7
+          }))
+        ]
     return { list: rows.slice((pageNo - 1) * pageSize, pageNo * pageSize), total: rows.length }
   },
   action: async (caseNo: string, actionNo: string): Promise<CaseAction> =>
@@ -78,14 +108,19 @@ export const CaseApi = {
       verifyConclusion: 'TRUSTED_FAILURE',
       completionSummary: '仅 fixture；未调用真实供应商'
     },
-  verify: async (no: string, data: CaseCommand) =>
-    save(no, {
+  verify: async (no: string, data: CaseCommand) => {
+    fixtureCalls.push({ method: 'verify', no, data })
+    return save(no, {
       actionNo: data.actionNo,
       commandType: 'VERIFY_ORIGIN',
       executionStatus: 'SUCCEEDED',
       externalSupplierStatus: 'CANCEL',
-      verifyConclusion: 'TRUSTED_FAILURE'
-    }),
+      verifyConclusion: cardshopSamples[no] ? 'SUPPLIER_REFUND_PENDING' : 'TRUSTED_FAILURE',
+      completionSummary: cardshopSamples[no]
+        ? '仅查询原单，未重新下单；fixture未调用真实供应商'
+        : undefined
+    })
+  },
   confirmFailure: async (no: string, data: CaseCommand) => {
     closed.add(no)
     return save(no, {

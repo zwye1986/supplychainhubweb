@@ -1,7 +1,20 @@
 import request from '@/config/axios'
 
+/** 卡管原单观察；金额为整数字符串分，版本不转为 JS number。 */
+export interface SupplierOrderObservation {
+  supplierOrderState?: string
+  supplierChargeState?: string
+  chargedAmountFen?: string
+  refundedAmountFen?: string
+  supplierObservedVersion?: string
+  supplierObservedAt?: string
+  supplierPaymentRecordId?: string
+  refundRecordId?: string
+  canVerifyOriginalOrder?: boolean
+}
+
 /** 金额始终为分；缺失预留是未知，不是零。后端失败关单设计 §6/8。 */
-export interface FailureClosure {
+export interface FailureClosure extends SupplierOrderObservation {
   caseNo?: string
   terminalReasonCode?: string
   terminalReasonNote?: string
@@ -42,7 +55,7 @@ export interface CaseDetail extends FailureClosure {
   refulfillSameSupplierUnavailableReason?: string
   refulfillRerouteUnavailableReason?: string
 }
-export interface CaseAction {
+export interface CaseAction extends SupplierOrderObservation {
   actionNo: string
   commandType?: string
   bOrderId?: number

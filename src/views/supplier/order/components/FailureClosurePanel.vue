@@ -1,11 +1,51 @@
 <template>
-  <el-card class="mb-16px failure-closure" header="原单核实与人工处置">
+  <el-card
+    class="mb-16px failure-closure"
+    :header="isCardshop ? '卡管原单核实' : '原单核实与人工处置'"
+  >
     <el-alert
+      v-if="!isCardshop"
       title="原单核实仅查询原单；人工处置以本人线下核实结论为依据。重新采购创建新尝试，不代表采购成功，也不代表原供应商已退款或核账。"
       type="warning"
       :closable="false"
     />
+    <el-alert
+      v-else
+      :title="
+        refundPending
+          ? '卡管履约已失败，退款未到账，采购商资金仍预占'
+          : '仅核实卡管原单，不重新下单；资金处置以服务端预留快照为准。'
+      "
+      type="warning"
+      :closable="false"
+    />
     <el-descriptions :column="2" border class="mt-12px">
+      <template v-if="isCardshop">
+        <el-descriptions-item label="卡管履约状态">{{
+          observation.supplierOrderState ?? '未知'
+        }}</el-descriptions-item>
+        <el-descriptions-item label="机构扣退款状态">{{
+          observation.supplierChargeState ?? '未知'
+        }}</el-descriptions-item>
+        <el-descriptions-item label="机构扣款（元）">{{
+          supplierMoney(observation.chargedAmountFen)
+        }}</el-descriptions-item>
+        <el-descriptions-item label="机构退款（元）">{{
+          supplierMoney(observation.refundedAmountFen)
+        }}</el-descriptions-item>
+        <el-descriptions-item label="支付流水号">{{
+          observation.supplierPaymentRecordId ?? '未知'
+        }}</el-descriptions-item>
+        <el-descriptions-item label="退款流水号">{{
+          observation.refundRecordId ?? '未知'
+        }}</el-descriptions-item>
+        <el-descriptions-item label="观察版本">{{
+          observation.supplierObservedVersion ?? '未知'
+        }}</el-descriptions-item>
+        <el-descriptions-item label="最后核实时间">{{
+          observation.supplierObservedAt ?? '未知'
+        }}</el-descriptions-item>
+      </template>
       <el-descriptions-item label="终结原因">{{
         detail?.terminalReasonNote ||
         summary.terminalReasonNote ||
@@ -56,8 +96,10 @@
         <el-button :disabled="busy" @click="refresh">刷新核实结果</el-button>
         <el-button v-if="pending" :disabled="busy" @click="replay">重放原命令</el-button>
         <el-button
-          v-for="item in manualOperations.filter((operation) =>
-            hasPermission([`supply-chain:fulfillment-case:${operation.permission}`])
+          v-for="item in manualOperations.filter(
+            (operation) =>
+              !isCardshop &&
+              hasPermission([`supply-chain:fulfillment-case:${operation.permission}`])
           )"
           :key="item.kind"
           :type="item.kind === 'manual' ? 'danger' : 'warning'"
@@ -67,25 +109,25 @@
         >
         <el-button
           v-if="hasPermission(['supply-chain:fulfillment-case:verify'])"
-          :disabled="busy || !!pending || !detail?.canVerify || !reason.trim()"
+          :disabled="busy || !!pending || !canVerify || !reason.trim()"
           @click="submit(false)"
           >核实原单</el-button
         >
         <el-button
-          v-if="hasPermission(['supply-chain:fulfillment-case:confirm-failure'])"
+          v-if="!isCardshop && hasPermission(['supply-chain:fulfillment-case:confirm-failure'])"
           type="danger"
           :disabled="busy || !!pending || !detail?.canConfirmFailure || !action || !reason.trim()"
           @click="confirmVisible = true"
           >确认失败关单</el-button
         >
       </div>
-      <p v-if="detail?.manualFailUnavailableReason"
+      <p v-if="!isCardshop && detail?.manualFailUnavailableReason"
         >人工失败不可用：{{ detail.manualFailUnavailableReason }}</p
       >
-      <p v-if="detail?.refulfillSameSupplierUnavailableReason"
+      <p v-if="!isCardshop && detail?.refulfillSameSupplierUnavailableReason"
         >同供重采不可用：{{ detail.refulfillSameSupplierUnavailableReason }}</p
       >
-      <p v-if="detail?.refulfillRerouteUnavailableReason"
+      <p v-if="!isCardshop && detail?.refulfillRerouteUnavailableReason"
         >路由重采不可用：{{ detail.refulfillRerouteUnavailableReason }}</p
       >
       <el-alert
@@ -141,7 +183,13 @@
         @update:current-page="changePage"
       />
     </template>
-    <el-dialog v-model="manualVisible" :title="manualLabel" width="min(560px, 94vw)" append-to-body>
+    <el-dialog
+      v-if="!isCardshop"
+      v-model="manualVisible"
+      :title="manualLabel"
+      width="min(560px, 94vw)"
+      append-to-body
+    >
       <p
         >本人已线下核实原尝试失败，对本次人工结论负责。原尝试
         {{ detail?.bOrderNo }} 的供应商观察仍保留。</p
@@ -199,6 +247,7 @@
       </template>
     </el-dialog>
     <el-dialog
+      v-if="!isCardshop"
       v-model="confirmVisible"
       title="确认失败关单"
       width="min(520px, 94vw)"
@@ -267,11 +316,33 @@ const manualLabel = computed(
 )
 const history = ref<CaseAction[]>([])
 const historyError = ref('')
+// docs/superpowers/specs/2026-11-13-cardshop-aggregate-supplier-integration-design.md §6.3：
+// 已识别的卡管单在刷新失败时也不能回退为人工处置；身份随页面代次清除。
+const cardshopCase = ref(false)
+const isCardshop = computed(
+  () => cardshopCase.value || props.summary.canVerifyOriginalOrder != null
+)
+const observation = computed(() => detail.value ?? props.summary)
+const canVerify = computed(() =>
+  isCardshop.value ? detail.value?.canVerifyOriginalOrder === true : !!detail.value?.canVerify
+)
+const refundPending = computed(
+  () =>
+    observation.value.supplierOrderState === 'FAILED_FINAL' &&
+    observation.value.supplierChargeState === 'REFUND_PENDING'
+)
+/** 直接分割整数字符串，超安全整数范围的分值也不丢精度。 */
+const supplierMoney = (value?: string) => {
+  if (value == null) return '未知'
+  const padded = value.padStart(3, '0')
+  return `${padded.slice(0, -2)}.${padded.slice(-2)}`
+}
 const pageNo = ref(1)
 const pageSize = 10
 const total = ref(0)
 let historyVersion = 0
 const allowed = (kind: ManualKind) =>
+  !isCardshop.value &&
   !!detail.value?.[
     kind === 'manual'
       ? 'canManualFail'
@@ -288,7 +359,9 @@ const actionText = (row: CaseAction) => {
         : '本地命令已完成'
       : row.executionStatus === 'FAILED'
         ? '动作失败，原状态与资金以服务端为准'
-        : `执行结果 ${row.executionStatus}`
+        : row.executionStatus === 'UNKNOWN'
+          ? '结果未知，本次资格已释放，可提交新的核实'
+          : `执行结果 ${row.executionStatus}`
   return `${status}；${row.completionSummary || '无补充摘要'}`
 }
 function openManual(kind: ManualKind) {
@@ -327,6 +400,9 @@ const fundText = computed(() => {
 })
 const active = (status?: string) =>
   ['RECEIVED', 'ACCEPTED', 'PENDING', 'STARTED', 'RUNNING'].includes(status || '')
+/** UNKNOWN 是后端已释放活动意图的终结态（可提交新 actionNo），与 SUCCEEDED/FAILED 同样解除 pending 锁定。 */
+const terminal = (status?: string) =>
+  ['SUCCEEDED', 'FAILED', 'UNKNOWN'].includes(status || '')
 
 /** 页面代次隔离所有读取与提交返回；不让旧订单、旧动作覆盖新页面。 */
 async function refresh() {
@@ -340,12 +416,13 @@ async function refresh() {
     const nextAction = actionNo ? await CaseApi.action(no, actionNo) : undefined
     if (token !== epoch || readToken !== readVersion) return
     detail.value = next
+    cardshopCase.value = next.canVerifyOriginalOrder != null
     action.value = nextAction ?? action.value
     const completedPending =
       pending.value &&
       nextAction &&
       !active(nextAction.executionStatus) &&
-      ['SUCCEEDED', 'FAILED'].includes(nextAction.executionStatus)
+      terminal(nextAction.executionStatus)
     if (completedPending) pending.value = undefined
     error.value = ''
     clearTimeout(poll)
@@ -370,8 +447,11 @@ async function submit(confirm: boolean) {
     return
   if (
     confirm
-      ? !detail.value.canConfirmFailure || !action.value || confirmation.value !== '确认失败关单'
-      : !detail.value.canVerify
+      ? isCardshop.value ||
+        !detail.value.canConfirmFailure ||
+        !action.value ||
+        confirmation.value !== '确认失败关单'
+      : !canVerify.value
   )
     return
   pending.value = {
@@ -426,7 +506,7 @@ async function replay() {
     const result = await CaseApi.action(original.caseNo, original.command.actionNo)
     if (token !== epoch) return
     action.value = result
-    if (['SUCCEEDED', 'FAILED'].includes(result.executionStatus)) {
+    if (terminal(result.executionStatus)) {
       pending.value = undefined
       manualVisible.value = false
       confirmVisible.value = false
@@ -464,7 +544,7 @@ async function sendPending() {
             }))
     if (token !== epoch) return
     action.value = result
-    if (['SUCCEEDED', 'FAILED'].includes(result.executionStatus)) pending.value = undefined
+    if (terminal(result.executionStatus)) pending.value = undefined
     confirmVisible.value = false
     manualVisible.value = false
     confirmation.value = ''
@@ -485,6 +565,7 @@ watch(
   () => {
     epoch++
     clearTimeout(poll)
+    cardshopCase.value = false
     detail.value = undefined
     action.value = undefined
     pending.value = undefined
@@ -512,26 +593,32 @@ onBeforeUnmount(() => {
 .failure-closure {
   overflow-wrap: anywhere;
 }
+
 .manual-buttons {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
+
 .action-history {
-  border-top: 1px solid var(--el-border-color);
   padding: 8px 0;
+  border-top: 1px solid var(--el-border-color);
 }
+
 .action-history pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
 .failure-closure :deep(.el-button + .el-button) {
   margin-left: 0;
 }
+
 .failure-closure :deep(.el-descriptions__table) {
   table-layout: fixed;
 }
-@media (max-width: 600px) {
+
+@media (width <= 600px) {
   .failure-closure :deep(.el-descriptions__table tr) {
     display: grid;
     grid-template-columns: 100px minmax(0, 1fr);
