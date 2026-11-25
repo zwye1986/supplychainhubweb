@@ -125,7 +125,7 @@
   </ContentWrap>
 
   <SupplierFormDialog v-model="formVisible" :supplier-code="formSupplierCode" :mode="formMode" @success="handleFormSuccess" />
-  <SupplierDetailDrawer ref="detailRef" v-model="detailVisible" :supplier-code="detailSupplierCode" @success="getList" @edit="openFormByCode" />
+  <SupplierDetailDrawer ref="detailRef" v-model="detailVisible" :supplier-code="detailSupplierCode" @success="getList" @closed="getList" @edit="openFormByCode" />
 </template>
 
 <script lang="ts" setup>

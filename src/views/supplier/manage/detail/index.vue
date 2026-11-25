@@ -240,7 +240,7 @@
     supplierCode?: string
   }>()
 
-  const emit = defineEmits(['update:modelValue', 'success', 'edit'])
+  const emit = defineEmits(['update:modelValue', 'success', 'edit', 'closed'])
   const message = useMessage()
 
   const drawerVisible = computed({
@@ -368,6 +368,7 @@
   const handleClosed = () => {
     supplier.value = {} as SupplierVO
     activeTab.value = 'basic'
+    emit('closed')
   }
 
   const handleTabChange = async (name: string | number) => {
