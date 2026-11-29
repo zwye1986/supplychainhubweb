@@ -115,6 +115,25 @@ export interface SupplierOrderRefVO {
   status?: OrderStatus
 }
 
+export interface RouteCallSummary {
+  callId: string
+  action: string
+  startedAt: string | number
+  elapsedMs?: number
+  httpStatus?: number
+  resultCode?: string
+  requestStatus?: string
+  responseStatus?: string
+}
+
+export interface RouteCallPayload {
+  direction: 'REQUEST' | 'RESPONSE'
+  status: string
+  mediaType?: string
+  charset?: string
+  bytes?: string
+}
+
 export interface RouteStepVO {
   index: number
   supplierName: string
@@ -126,6 +145,7 @@ export interface RouteStepVO {
   remark?: string
   request?: string | Record<string, any>
   response?: string | Record<string, any>
+  calls?: RouteCallSummary[]
 }
 
 export interface OrderRouteRecordVO {
@@ -378,6 +398,7 @@ export interface OrderRouteRecordView {
     remark?: string
     request?: string
     response?: string
+    calls?: RouteCallSummary[]
   }[]
 }
 

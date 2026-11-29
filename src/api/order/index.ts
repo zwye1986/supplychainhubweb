@@ -12,6 +12,7 @@ import type {
   OrderRouteRecordView,
   OrderView,
   OrderVO,
+  RouteCallPayload,
   SupplierOrderPageParam,
   SupplierOrderView
 } from './types'
@@ -229,7 +230,8 @@ const mapRouteRecord = (view: OrderRouteRecordView): OrderRouteRecordVO => ({
     failReason: step.failReason,
     remark: step.remark,
     request: step.request,
-    response: step.response
+    response: step.response,
+    calls: step.calls
   }))
 })
 
@@ -297,6 +299,10 @@ export const OrderApi = {
     })
     return mapRouteRecord(data)
   },
+  getRouteCallPayload: (orderNo: string, callId: string) =>
+    request.get<RouteCallPayload[]>({
+      url: `/supply-chain/order-views/${encodeURIComponent(orderNo)}/route-record/calls/${encodeURIComponent(callId)}/payload`
+    }),
   getSupplierOrderPage: async (params: SupplierOrderPageParam) => {
     const data = await request.get<{ list: SupplierOrderView[]; total: number }>({
       url: '/supply-chain/supplier-orders',
