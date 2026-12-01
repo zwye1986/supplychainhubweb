@@ -47,6 +47,7 @@
       <el-form-item label="项目类型" prop="projectType">
         <el-select
           v-model="formData.projectType"
+          multiple
           placeholder="请选择项目类型"
           class="!w-full"
           clearable
@@ -151,7 +152,7 @@ const dialogVisible = computed({
   set: (val) => emit('update:modelValue', val)
 })
 
-type ProjectFormData = ProjectVO & { period?: string[] }
+type ProjectFormData = Omit<ProjectVO, 'projectType'> & { projectType: string[]; period?: string[] }
 
 const formLoading = ref(false)
 const formRef = ref<FormInstance>()
@@ -185,7 +186,7 @@ const createDefaultForm = (): ProjectFormData => ({
   projectName: '',
   buyerCode: undefined,
   buyerName: '',
-  projectType: undefined,
+  projectType: [],
   status: 'DRAFT',
   startDate: undefined,
   endDate: undefined,
@@ -200,7 +201,7 @@ const formData = ref<ProjectFormData>(createDefaultForm())
 const formRules = reactive<FormRules>({
   projectName: [{ required: true, message: '请输入项目名称', trigger: 'blur' }],
   buyerCode: [{ required: true, message: '请选择关联分销商', trigger: 'change' }],
-  projectType: [{ required: true, message: '请选择项目类型', trigger: 'change' }],
+  projectType: [{ required: true, type: 'array', message: '请选择项目类型', trigger: 'change' }],
   period: [{ required: true, message: '请选择项目周期', trigger: 'change', type: 'array' }],
   settlementBuyerCode: [{ required: true, message: '请选择结算方', trigger: 'change' }],
   status: [{ required: true, message: '请选择项目状态', trigger: 'change' }]
@@ -283,6 +284,9 @@ const loadDetail = async (projectCode: string) => {
     formData.value = {
       ...createDefaultForm(),
       ...data,
+      projectType: Array.isArray(data.projectType)
+        ? [...data.projectType]
+        : data.projectType ? [data.projectType] : [],
       projectCode: data.projectCode || projectCode,
       status: data.status || 'DRAFT',
       settlementPartyType: data.settlementPartyType || 'DISTRIBUTOR',

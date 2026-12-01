@@ -267,7 +267,7 @@ export const ProjectMockApi = {
       list = list.filter((item) => item.buyerCode === params.buyerCode)
     }
     if (Array.isArray(params?.projectType) && params.projectType.length) {
-      list = list.filter((item) => params.projectType.includes(item.projectType))
+      list = list.filter((item) => [item.projectType].flat().some((type) => params.projectType.includes(type)))
     }
     if (params?.periodFrom && params?.periodTo) {
       list = list.filter((item) => {

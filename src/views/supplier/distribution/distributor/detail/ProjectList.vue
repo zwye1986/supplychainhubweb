@@ -29,7 +29,7 @@
           </div>
           <div class="mb-6px text-13px text-gray-500">编号：{{ item.projectCode || '-' }}</div>
           <div class="mb-6px text-13px">
-            项目类型：{{ getDictLabel('supply_chain_project_type', item.projectType) || item.projectType || '-' }}
+            项目类型：{{ [item.projectType].flat().filter(Boolean).map((type) => getDictLabel('supply_chain_project_type', type) || type).join('、') || '-' }}
           </div>
           <div class="mb-6px text-13px text-gray-500">
             周期：{{ item.startDate || '-' }} ~ {{ item.endDate || '-' }}

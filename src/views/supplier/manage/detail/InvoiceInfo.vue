@@ -158,9 +158,7 @@ const formRules = computed<FormRules>(() => {
     invoiceTitle: [{ required: true, message: '请输入开票抬头', trigger: 'blur' }],
     socialCreditCode: isEnterprise
       ? [{ required: true, message: '请输入统一社会信用代码', trigger: 'blur' }]
-      : [],
-    bankName: [{ required: true, message: '请输入开户行', trigger: 'blur' }],
-    bankAccount: [{ required: true, message: '请输入开户账号', trigger: 'blur' }]
+      : []
   }
 })
 

@@ -73,7 +73,7 @@
                 </li>
                 <li>
                   <span class="price-mode-tip__label">按供货折扣</span>
-                  <span>按销售建议价 × 折扣率计算供应价。</span>
+                  <span>按市场价 × 折扣率计算供应价。</span>
                 </li>
               </ul>
             </div>

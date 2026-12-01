@@ -26,7 +26,7 @@
       <div class="leading-22px">
         <div>固定值：直接定价，供应价为固定金额。</div>
         <div>实时更新：API实时获取价格（如点餐/电影票场景）。</div>
-        <div>按供货折扣：销售建议价 × 折扣率。</div>
+        <div>按供货折扣：市场价 × 折扣率。</div>
       </div>
     </el-alert>
 
@@ -795,7 +795,7 @@ const applyBatchPrice = () => {
 const priceModeHint = computed(() => {
   if (priceForm.priceMode === 'FIXED') return '直接设置固定供应价，金额单位为元。'
   if (priceForm.priceMode === 'DISCOUNT')
-    return '供应价 = 各 SKU 销售建议价 × 折扣率，例如填 90 表示按建议价的 90% 供货。'
+    return '供应价 = 各 SKU 市场价 × 折扣率，例如填 90 表示按市场价的 90% 供货。'
   return '供应价由供应商 API 实时获取，无需手动填写金额。'
 })
 

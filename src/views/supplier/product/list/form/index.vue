@@ -37,7 +37,7 @@
         </el-col>
         <el-col :span="12">
           <el-form-item label="兑换方式" prop="">
-            <el-select v-model="formData.fulfillmentType" clearable placeholder="请选择兑换方式" @change="onFulfillmentTypeChange">
+            <el-select v-model="formData.fulfillmentType" clearable placeholder="请选择兑换方式">
               <el-option v-for="dict in getStrDictOptions('supply_chain_fulfillment_type')" :key="dict.value" :label="dict.label" :value="dict.value" />
             </el-select>
           </el-form-item>
@@ -117,7 +117,7 @@
                 <el-input-number :controls="false" v-model="row.suggestedSalePriceRule.percentage" :min="0.01" :precision="2" class="!w-110px" />
                 <span>%</span>
                 <el-select v-model="row.suggestedSalePriceRule.operator" clearable class="!w-90px">
-                  <el-option v-for="dict in getStrDictOptions('supply_chain_suggested_sale_price_operator')" :key="dict.value" :label="dict.label" :value="dict.value" />
+                  <el-option v-for="dict in getStrDictOptions('supply_chain_suggested_sale_price_operator')" :key="dict.value" :label="priceOperatorSymbols[dict.value] || dict.label" :value="dict.value" />
                 </el-select>
                 <el-input-number :controls="false" v-model="row.suggestedSalePriceRule.operand" :min="0" :precision="2" class="!w-110px" />
                 <span>元</span>
@@ -181,10 +181,10 @@
           <el-input-number :controls="false" v-if="formData.userLimitEnabled" v-model="formData.userLimitQuantity" :min="1" :precision="0" />
         </div>
       </el-form-item>
-      <el-form-item v-if="!isCardFulfillment" label="绑定手机号限购">
+      <el-form-item label="每个订单限购">
         <div class="flex flex-wrap items-center gap-8px">
           <el-checkbox v-model="formData.phoneBindLimitEnabled">开启</el-checkbox>
-          <span v-if="formData.phoneBindLimitEnabled">限购绑定手机号数量</span>
+          <span v-if="formData.phoneBindLimitEnabled">下单数量</span>
           <el-input-number :controls="false" v-if="formData.phoneBindLimitEnabled" v-model="formData.phoneBindLimitQuantity" :min="1" :precision="0" />
           <span class="text-12px text-red-500">权益商品专用</span>
         </div>
@@ -397,27 +397,6 @@
     }
   })
 
-  const isCardFulfillment = computed(() => {
-    const type = formData.fulfillmentType
-    if (type == null || type === '') return false
-    const code = String(type).toUpperCase()
-    if (
-      ['CARD', 'CARD_SECRET', 'CARD_CODE', 'CARD_PWD', 'CARD_KEY', 'CARD_PIN', 'CDK'].includes(code)
-    ) {
-      return true
-    }
-    const text = `${getDictLabel('supply_chain_fulfillment_type', type) || ''} ${type}`
-    return /卡号|卡密/.test(text)
-  })
-
-  const disablePhoneBindLimit = () => {
-    formData.phoneBindLimitEnabled = false
-  }
-
-  const onFulfillmentTypeChange = () => {
-    if (isCardFulfillment.value) disablePhoneBindLimit()
-  }
-
   const skuRequiredRules = [{ required: true, message: '该项为必填项', trigger: 'blur' }]
   const formRules = {
     spuName: [{ required: true, message: '请输入商品名称', trigger: 'blur' }],
@@ -469,6 +448,13 @@
     sku.suggestedSalePriceRule.fixedPriceCents = yuanToCents(yuan)
   }
 
+  const priceOperatorSymbols: Record<string, string> = {
+    ADD: '+',
+    SUBTRACT: '-',
+    MULTIPLY: '*',
+    DIVIDE: '/'
+  }
+
   const formatSuggestFormula = (sku: SkuFormItem) => {
     const rule = sku.suggestedSalePriceRule
     if (rule.mode === PRICE_RULE_MODE.MARKET) {
@@ -481,6 +467,7 @@
       ? '修改前销售建议价'
       : getDictLabel(PRICE_RULE_BASE_DICT, rule.base) || '请选择基准价格'
     const opLabel =
+      priceOperatorSymbols[rule.operator || ''] ||
       getDictLabel('supply_chain_suggested_sale_price_operator', rule.operator) ||
       rule.operator ||
       '+'
@@ -614,7 +601,6 @@
       skus: (data.skus || []).map(mapSkuToForm)
     })
     if (!formData.skus?.length) formData.skus = [createSku()]
-    if (isCardFulfillment.value) disablePhoneBindLimit()
   }
 
   const loadProduct = async (spuCode: string) => {
@@ -653,7 +639,7 @@
       const payload = {
         ...formData,
         userLimitEnabled: !!formData.userLimitEnabled,
-        phoneBindLimitEnabled: isCardFulfillment.value ? false : !!formData.phoneBindLimitEnabled,
+        phoneBindLimitEnabled: !!formData.phoneBindLimitEnabled,
         skus: formData.skus.map(toSkuSaveItem)
       } as SpuSaveReqVO
       delete payload.status

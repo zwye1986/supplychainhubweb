@@ -106,8 +106,8 @@ export interface ProjectDetail {
   buyerCode?: string
   /** 采购商标准名称 */
   buyerName?: string
-  /** 项目类型封闭枚举 */
-  projectType?: string
+  /** 项目类型封闭枚举，可多选；兼容历史单值响应 */
+  projectType?: string[] | string
   /** 项目开始日 */
   startDate?: string
   /** 项目结束日 */
@@ -169,7 +169,7 @@ export type DistributorProjectVO = ProjectDetail
 export interface ProjectSaveReqVO {
   projectName: string
   buyerCode: string
-  projectType?: string
+  projectType?: string[]
   startDate?: string
   endDate?: string
   settlementPartyType?: string

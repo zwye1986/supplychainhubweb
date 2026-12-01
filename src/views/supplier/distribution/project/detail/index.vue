@@ -71,7 +71,7 @@
               </el-col>
               <el-col :span="12">
                 <el-form-item label="项目类型">
-                  {{ getDictLabel('supply_chain_project_type', project.projectType) || '-' }}
+                  {{ [project.projectType].flat().filter(Boolean).map((type) => getDictLabel('supply_chain_project_type', type) || type).join('、') || '-' }}
                 </el-form-item>
               </el-col>
               <el-col :span="12">

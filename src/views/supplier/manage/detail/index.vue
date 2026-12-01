@@ -19,7 +19,7 @@
         </div>
       </div>
 
-      <el-descriptions class="mt-16px" :column="3" border>
+      <el-descriptions class="mt-16px" :column="6" direction="vertical">
         <el-descriptions-item label="可售品类">
           <div v-if="sellableCategories.length" class="flex flex-wrap gap-6px">
             <el-tag v-for="item in sellableCategories" :key="item.code" :title="item.code" size="small" type="primary">
