@@ -20,7 +20,7 @@
         </el-col>
         <el-col :span="12">
           <el-form-item label="商品分类" prop="primaryCategoryId">
-            <ProductCategory v-model="formData.primaryCategoryId" v-model:category-code="formData.productClassification" node-key="id" />
+            <ProductCategory :type-code="formData.productType" v-model="formData.primaryCategoryId" v-model:category-code="formData.productClassification" node-key="id" />
           </el-form-item>
         </el-col>
         <el-col :span="12">

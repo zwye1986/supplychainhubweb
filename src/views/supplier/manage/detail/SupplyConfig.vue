@@ -42,6 +42,7 @@
         <template #default="{ row }">
           <ProductCategory
             v-model="row.productClassification"
+            :type-code="row.productType"
             class="!w-full"
             :disabled="!row.productType"
             @change="() => handleProductClassificationChange(row)"

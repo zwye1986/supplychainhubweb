@@ -12,7 +12,7 @@
         <ProductType v-model="queryParams.productType" :multiple="false" />
       </el-form-item>
       <el-form-item label="商品分类" prop="categoryId">
-        <ProductCategory v-model="queryParams.categoryId" node-key="id" />
+        <ProductCategory :type-code="queryParams.productType || (queryParams.tabCode === 'ALL' ? undefined : queryParams.tabCode)" v-model="queryParams.categoryId" node-key="id" />
       </el-form-item>
       <el-form-item label="品牌" prop="brandId">
         <el-select v-model="queryParams.brandId" clearable>

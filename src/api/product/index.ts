@@ -88,8 +88,18 @@ export const ProductTypeApi = {
   },
   getTypeList: async (params?: Omit<ProductTypePageParam, 'pageNo' | 'pageSize'>) => {
     const requestList = async () => {
-      const data = await ProductTypeApi.getTypePage({ pageNo: 1, pageSize: 200, ...params })
-      return ((data?.list || []) as ProductTypeVO[]).filter((item) => !!item.typeCode)
+      const list: ProductTypeVO[] = []
+      let pageNo = 1
+      let total = 0
+      do {
+        const data = await ProductTypeApi.getTypePage({ status: 10, ...params, pageNo, pageSize: 20 })
+        const page = (data?.list || []) as ProductTypeVO[]
+        list.push(...page)
+        total = Number(data?.total || 0)
+        if (!page.length) break
+        pageNo++
+      } while (list.length < total)
+      return list.filter((item) => !!item.typeCode)
     }
     if (params && Object.keys(params).length) return await requestList()
     if (!productTypeListInflight) {

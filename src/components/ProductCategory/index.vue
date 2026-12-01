@@ -21,6 +21,7 @@
 
   const props = withDefaults(
     defineProps<{
+      typeCode?: string
       clearable?: boolean
       checkStrictly?: boolean
       filterable?: boolean
@@ -83,16 +84,42 @@
       children: node.children?.length ? markDisabled(node.children, disabledCodes) : undefined
     }))
 
+  const filterByType = (nodes: ProductCategoryVO[], inheritedTypes: string[] = []): ProductCategoryVO[] =>
+    nodes.flatMap((node) => {
+      const types = node.typeCodes?.length ? node.typeCodes : inheritedTypes
+      const children = filterByType(node.children || [], types)
+      if (!types.includes(props.typeCode!) && !children.length) return []
+      return [{ ...node, children: children.length ? children : undefined }]
+    })
+
   const displayTree = computed(() => {
-    if (!props.excludeCode) return categoryTree.value
+    const tree = props.typeCode ? filterByType(categoryTree.value) : categoryTree.value
+    if (!props.excludeCode) return tree
     const disabledCodes = new Set<string>([props.excludeCode])
     collectDescendantCodes(findCategory(categoryTree.value, props.excludeCode)).forEach((code) =>
       disabledCodes.add(code)
     )
-    return markDisabled(categoryTree.value, disabledCodes)
+    return markDisabled(tree, disabledCodes)
   })
 
   const showTags = computed(() => Array.isArray(model.value))
+
+  watch(() => props.typeCode, () => {
+    if (props.text) return
+    const validKeys = new Set(flattenCategories(displayTree.value).map((node) =>
+      String(props.nodeKey === 'id' ? node.id : node.categoryCode)
+    ))
+    const value = model.value
+    if (Array.isArray(value)) {
+      const next = value.filter((key) => validKeys.has(String(key)))
+      if (next.length === value.length) return
+      model.value = next
+      onChange(next)
+    } else if (value != null && value !== '' && !validKeys.has(String(value))) {
+      model.value = undefined
+      onChange(undefined)
+    }
+  })
 
   const displayItems = computed(() => {
     const value = model.value
