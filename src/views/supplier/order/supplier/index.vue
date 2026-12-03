@@ -2,7 +2,7 @@
   <ContentWrap>
     <el-tabs v-model="queryParams.bizType" class="mb-12px" @tab-change="handleTabChange">
       <el-tab-pane
-        v-for="item in ORDER_TAB_OPTIONS"
+        v-for="item in supplierOrderTabOptions"
         :key="item.value || 'ALL'"
         :label="item.label"
         :name="item.value"
@@ -76,7 +76,7 @@
           @change="handleQuery"
         >
           <el-option
-            v-for="item in ORDER_BIZ_TYPE_OPTIONS"
+            v-for="item in supplierOrderTypeOptions"
             :key="item.value"
             :label="item.label"
             :value="item.value"
@@ -86,7 +86,7 @@
       <el-form-item label="订单状态" prop="status">
         <el-select v-model="queryParams.status" clearable placeholder="请选择订单状态">
           <el-option
-            v-for="item in SUPPLIER_STATUS_OPTIONS"
+            v-for="item in supplierStatusFilterOptions"
             :key="item.value"
             :label="item.label"
             :value="item.value"
@@ -243,13 +243,13 @@
 
 <script lang="ts" setup>
 import { OrderApi, OrderVO } from '@/api/order'
+import { ProductTypeApi, type ProductTypeVO } from '@/api/product'
 import { SupplierApi } from '@/api/supplier/manage'
 import OrderPlatformDetail from '../platform/detail/index.vue'
 import OrderSupplierDetail from './detail/index.vue'
 import {
   FULFILLMENT_STATUS_OPTIONS,
   ORDER_BIZ_TYPE_OPTIONS,
-  ORDER_TAB_OPTIONS,
   SUPPLIER_STATUS_OPTIONS,
   SUPPLY_MODE_OPTIONS,
   canSupplierRefund,
@@ -261,6 +261,17 @@ import {
 defineOptions({ name: 'OrderSupplier' })
 
 const tableMinWidth = '1060px'
+const typeList = ref<ProductTypeVO[]>([])
+const supplierOrderTypeOptions = computed(() =>
+  typeList.value.map((item) => ({ value: item.typeCode, label: item.typeName }))
+)
+const supplierOrderTabOptions = computed(() => [
+  { value: '', label: '全部' },
+  ...supplierOrderTypeOptions.value
+])
+const supplierStatusFilterOptions = SUPPLIER_STATUS_OPTIONS.filter(
+  (item) => item.value !== 'CANCELLED'
+)
 const loading = ref(false)
 const list = ref<OrderVO[]>([])
 const total = ref(0)
@@ -274,7 +285,7 @@ const supplierCodeOptions = computed(() =>
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 20,
-  bizType: '' as any,
+  bizType: '',
   orderNo: undefined as string | undefined,
   productName: undefined as string | undefined,
   supplierName: undefined as string | undefined,
@@ -300,6 +311,7 @@ const orderItemList = (row: OrderVO) => {
 }
 
 const supplierStatusText = (status?: string) => {
+  if (status === 'SUCCEEDED') return '已完成'
   const prd = getOptionLabel(SUPPLIER_STATUS_OPTIONS, status)
   if (prd !== '-') return prd
   return getOptionLabel(FULFILLMENT_STATUS_OPTIONS, status)
@@ -342,6 +354,7 @@ const getList = async () => {
     const data = await OrderApi.getSupplierOrderPage({
       pageNo: queryParams.pageNo,
       pageSize: queryParams.pageSize,
+      orderType: queryParams.bizType || undefined,
       bOrderNo: queryParams.orderNo,
       supplierCode: supplierCodeOptions.value.find(
         (item) => item.supplierName === queryParams.supplierName
@@ -363,7 +376,7 @@ const handleQuery = () => {
 }
 
 const handleTabChange = (name: string | number) => {
-  queryParams.bizType = name as any
+  queryParams.bizType = String(name)
   handleQuery()
 }
 
@@ -382,6 +395,9 @@ const openPlatformDetail = (orderNo: string) => platformDetailRef.value.open(ord
 const openSupplierDetail = (orderNo: string) => supplierDetailRef.value.open(orderNo)
 
 onMounted(() => {
+  ProductTypeApi.getTypeList().then((data) => {
+    typeList.value = data
+  })
   loadFilterOptions()
   getList()
 })

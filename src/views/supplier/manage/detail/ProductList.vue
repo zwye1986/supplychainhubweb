@@ -81,9 +81,9 @@
           <span v-else>-</span>
         </template>
       </el-table-column>
-      <el-table-column label="销售建议价（元）" min-width="150" align="right">
+      <el-table-column label="市场价（元）" min-width="150" align="right">
         <template #default="{ row }">
-          {{ formatCentsYuan(row.suggestedSalePriceCents) }}
+          {{ formatCentsYuan(row.marketPriceCents) }}
         </template>
       </el-table-column>
       <el-table-column label="供应价模式" min-width="110">

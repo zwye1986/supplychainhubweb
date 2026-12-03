@@ -188,6 +188,8 @@ export interface OfferListItem {
   suggestPriceCents?: number
   /** 建议零售价/销售建议价，单位为分 */
   suggestedSalePriceCents?: number | null
+  /** 市场价，单位为分 */
+  marketPriceCents?: number | null
   /** 供应价模式：FIXED固定值，REALTIME实时，DISCOUNT折扣 */
   priceMode?: string
   /** 草稿供应价，CNY分；REALTIME为空 */

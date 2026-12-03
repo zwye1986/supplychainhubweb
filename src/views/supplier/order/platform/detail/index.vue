@@ -1,29 +1,28 @@
 <template>
   <el-drawer v-model="drawerVisible" title="订单详情" size="80%" append-to-body destroy-on-close>
     <div v-loading="loading" class="p-16px">
-      <div class="mb-16px flex items-center justify-between">
-        <div class="flex flex-wrap items-center gap-12px">
-          <el-tag :type="getOptionType(ORDER_STATUS_OPTIONS, order.status)" size="large">
-            {{ getOptionLabel(ORDER_STATUS_OPTIONS, order.status) }}
-          </el-tag>
-          <span>{{ order.buyerName || '-' }}</span>
-          <span class="text-13px text-gray-500">{{ order.buyerMobile || '-' }}</span>
-          <span class="text-13px text-gray-500">{{ order.createTime || '-' }}</span>
-        </div>
+      <div class="order-status-row">
+        <strong>订单状态：{{ getOptionLabel(ORDER_STATUS_OPTIONS, order.status) }}</strong>
         <el-button type="primary" plain @click="copyInfo">一键复制</el-button>
       </div>
-
-      <el-descriptions title="收货人信息" :column="3" border class="mb-16px">
+      <el-descriptions title="下单人信息" :column="3" class="order-info-section">
+        <el-descriptions-item label="下单人">{{ order.buyerName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="下单人手机号">{{
+          order.buyerMobile || '-'
+        }}</el-descriptions-item>
+        <el-descriptions-item label="下单时间">{{ order.createTime || '-' }}</el-descriptions-item>
+      </el-descriptions>
+      <el-descriptions title="收货人信息" :column="3" class="order-info-section">
         <el-descriptions-item label="收货人">{{ order.receiverName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="收货人手机号">{{
           order.receiverMobile || '-'
         }}</el-descriptions-item>
-        <el-descriptions-item label="收货地址" :span="2">{{
+        <el-descriptions-item label="收货地址">{{
           order.receiverAddress || '-'
         }}</el-descriptions-item>
       </el-descriptions>
 
-      <el-descriptions title="支付信息" :column="1" border class="mb-16px">
+      <el-descriptions title="支付信息" :column="1" class="order-info-section">
         <el-descriptions-item label="用户支付方式">{{
           unpaid ? '--' : order.payMethod || '--'
         }}</el-descriptions-item>
@@ -42,7 +41,7 @@
         </el-descriptions-item>
       </el-descriptions>
 
-      <el-descriptions title="订单来源信息" :column="3" border class="mb-16px">
+      <el-descriptions title="订单来源信息" :column="3" class="order-info-section">
         <el-descriptions-item label="所属项目">{{ order.projectName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="所属分销商">{{
           order.distributorName || '-'
@@ -66,9 +65,9 @@
           </template>
           <span v-else>-</span>
         </el-descriptions-item>
-        <el-descriptions-item label="订单备注">{{ order.remark || '-' }}</el-descriptions-item>
       </el-descriptions>
 
+      <div class="order-remark"><strong>订单备注：</strong>{{ order.remark || '-' }}</div>
       <div class="mb-8px font-600">商品详情</div>
       <el-table :data="order.items" class="mb-16px">
         <el-table-column label="商品详情" min-width="200">
@@ -161,7 +160,6 @@ import {
   formatAmount,
   formatMoney,
   getOptionLabel,
-  getOptionType,
   isUnpaidStatus
 } from '@/views/supplier/order/utils/constants'
 
@@ -219,3 +217,32 @@ const copyInfo = async () => {
 
 defineExpose({ open })
 </script>
+
+<style scoped lang="scss">
+.order-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 28px;
+}
+.order-info-section {
+  margin-bottom: 30px;
+  :deep(.el-descriptions__header) {
+    margin-bottom: 18px;
+  }
+  :deep(.el-descriptions__title) {
+    font-size: 14px;
+  }
+  :deep(.el-descriptions__table) {
+    table-layout: fixed;
+  }
+  :deep(.el-descriptions__cell) {
+    padding: 0 24px 18px;
+    overflow-wrap: anywhere;
+  }
+}
+.order-remark {
+  margin: 8px 24px 32px;
+}
+</style>

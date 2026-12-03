@@ -104,7 +104,7 @@
               </el-col>
               <el-col :span="12">
                 <el-form-item label="结算周期（天）">
-                  {{ `${supplier.settlementCycleDays}天` }}
+                  {{ supplier.settlementCycleDays == null ? '-' : `${supplier.settlementCycleDays}天` }}
                 </el-form-item>
               </el-col>
               <el-col :span="12">

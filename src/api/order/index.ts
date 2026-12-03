@@ -84,11 +84,19 @@ const buildOrderViewQuery = (params: OrderPageParam, withPage = true) => {
   if (distributorOrderNo) query.distributorOrderNo = distributorOrderNo
   if (params.createFrom) query.createFrom = params.createFrom
   if (params.createTo) query.createTo = params.createTo
-  const bizTypes = compactList(params.bizType ? [params.bizType] : params.bizTypes)
+  const orderTypes = compactList(
+    params.orderType
+      ? Array.isArray(params.orderType)
+        ? params.orderType
+        : [params.orderType]
+      : params.bizType
+        ? [params.bizType]
+        : params.bizTypes
+  )
   const statuses = compactList(params.statuses)
   const supplierNames = compactList(params.supplierNames)
   const distributorNames = compactList(params.distributorNames)
-  if (bizTypes) query.bizTypes = bizTypes
+  if (orderTypes) query.orderType = orderTypes.length === 1 ? orderTypes[0] : orderTypes
   if (statuses) query.statuses = statuses
   if (supplierNames) query.supplierNames = supplierNames
   if (distributorNames) query.distributorNames = distributorNames
@@ -105,6 +113,7 @@ const buildSupplierOrderQuery = (params: SupplierOrderPageParam) => {
   const buyerCode = compactText(params.buyerCode)
   const supplierCode = compactText(params.supplierCode)
   const fulfillmentStatus = compactText(params.fulfillmentStatus)
+  if (params.orderType) query.orderType = params.orderType
   if (bOrderNo) query.bOrderNo = bOrderNo
   if (orderNo) query.orderNo = orderNo
   if (buyerCode) query.buyerCode = buyerCode
@@ -228,8 +237,7 @@ const mapRouteRecord = (view: OrderRouteRecordView): OrderRouteRecordVO => ({
     assignQty: Number(step.assignQty || 0),
     failReason: step.failReason,
     remark: step.remark,
-    request: step.request,
-    response: step.response
+    calls: step.calls || []
   }))
 })
 
@@ -255,6 +263,7 @@ const mapSupplierOrder = (view: SupplierOrderView): OrderVO => {
     items: [
       {
         name: view.skuName || '',
+        picUrl: view.mainImageUrl || undefined,
         skuCode: view.skuCode || '',
         qty,
         supplyPrice,
@@ -296,6 +305,11 @@ export const OrderApi = {
       url: `/supply-chain/order-views/${orderNo}/route-record`
     })
     return mapRouteRecord(data)
+  },
+  getRouteCallPayload: async (orderNo: string, callId: string) => {
+    return await request.get<Record<string, any>>({
+      url: `/supply-chain/order-views/${encodeURIComponent(orderNo)}/route-record/calls/${encodeURIComponent(callId)}/payload`
+    })
   },
   getSupplierOrderPage: async (params: SupplierOrderPageParam) => {
     const data = await request.get<{ list: SupplierOrderView[]; total: number }>({

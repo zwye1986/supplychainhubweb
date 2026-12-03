@@ -3,7 +3,7 @@ export type OrderBizType =
 export type FulfillmentStatus =
   'WAITING' | 'PENDING' | 'PROCESSING' | 'SUCCEEDED' | 'FAILED' | 'MANUAL' | 'CANCELLED'
 export type SettlementStatus = 'PENDING' | 'MATCHED' | 'MISMATCH' | 'MANUAL'
-export type SupplierAttemptOrderType = 'CARD' | 'O2O' | 'INSTORE'
+export type SupplierAttemptOrderType = 'CARD' | 'O2O' | 'INSTORE' | 'SCENIC_TICKET'
 export type PlatformOrderStatus =
   'WAIT_PAY' | 'PROCESSING' | 'SUCCESS' | 'FAILED' | 'CLOSED' | 'MANUAL'
 export type SupplierOrderStatus =
@@ -115,7 +115,20 @@ export interface SupplierOrderRefVO {
   status?: OrderStatus
 }
 
+export interface RouteCallVO {
+  callId: string
+  attemptRef?: string
+  action?: string
+  elapsedMs?: number
+  httpStatus?: number
+  requestStatus?: string
+  responseStatus?: string
+  resultCode?: string
+  startedAt?: number | string
+}
+
 export interface RouteStepVO {
+  calls?: RouteCallVO[]
   index: number
   supplierName: string
   result: RouteResult
@@ -216,6 +229,7 @@ export interface AfterSaleVO {
 }
 
 export interface OrderPageParam {
+  orderType?: string | string[]
   pageNo?: number
   pageSize?: number
   bizType?: OrderBizType | ''
@@ -259,6 +273,7 @@ export interface SupplierOrderView {
   skuName?: string
   billno?: string
   externalOrderNo?: string
+  mainImageUrl?: string | null
   requestedQuantity?: number
   fulfilledQuantity?: number
   /** 供应商结算单价，单位分 */
@@ -275,6 +290,7 @@ export interface SupplierOrderView {
 }
 
 export interface SupplierOrderPageParam {
+  orderType?: string
   pageNo?: number
   pageSize?: number
   bOrderNo?: string
@@ -368,6 +384,7 @@ export interface OrderRouteRecordView {
   supplierOrderNo?: string
   durationSec?: number
   steps?: {
+    calls?: RouteCallVO[]
     attemptNo?: number
     supplierName?: string
     result?: RouteResult

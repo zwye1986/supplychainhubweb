@@ -2,7 +2,7 @@
   <ContentWrap>
     <el-tabs v-model="queryParams.bizType" class="mb-12px" @tab-change="handleTabChange">
       <el-tab-pane
-        v-for="item in ORDER_TAB_OPTIONS"
+        v-for="item in platformOrderTabOptions"
         :key="item.value || 'ALL'"
         :label="item.label"
         :name="item.value"
@@ -78,7 +78,7 @@
           @change="handleBizTypesChange"
         >
           <el-option
-            v-for="item in ORDER_BIZ_TYPE_OPTIONS"
+            v-for="item in platformOrderTypeOptions"
             :key="item.value"
             :label="item.label"
             :value="item.value"
@@ -279,6 +279,7 @@
 
 <script lang="ts" setup>
 import { OrderApi, OrderVO } from '@/api/order'
+import { ProductTypeApi, type ProductTypeVO } from '@/api/product'
 import { DistributorApi } from '@/api/supplier/distribution'
 import { SupplierApi } from '@/api/supplier/manage'
 import download from '@/utils/download'
@@ -289,7 +290,6 @@ import OrderEntryDialog from './OrderEntryDialog.vue'
 import {
   ORDER_BIZ_TYPE_OPTIONS,
   ORDER_STATUS_OPTIONS,
-  ORDER_TAB_OPTIONS,
   PLATFORM_STATUS_FILTER_OPTIONS,
   canRefund,
   canResend,
@@ -302,6 +302,14 @@ import {
 defineOptions({ name: 'OrderPlatform' })
 
 const tableMinWidth = '1730px'
+const typeList = ref<ProductTypeVO[]>([])
+const platformOrderTypeOptions = computed(() =>
+  typeList.value.map((item) => ({ value: item.typeCode, label: item.typeName }))
+)
+const platformOrderTabOptions = computed(() => [
+  { value: '', label: '全部' },
+  ...platformOrderTypeOptions.value
+])
 const message = useMessage()
 const loading = ref(false)
 const exportLoading = ref(false)
@@ -398,7 +406,7 @@ const getList = async () => {
       productName: queryParams.productName,
       createFrom: queryParams.createFrom,
       createTo: queryParams.createTo,
-      bizTypes,
+      orderType: bizTypes,
       distributorNames: queryParams.distributorNames,
       supplierNames: queryParams.supplierNames,
       statuses: queryParams.statuses,
@@ -452,7 +460,7 @@ const handleExport = async () => {
       productName: queryParams.productName,
       createFrom: queryParams.createFrom,
       createTo: queryParams.createTo,
-      bizTypes,
+      orderType: bizTypes,
       distributorNames: queryParams.distributorNames,
       supplierNames: queryParams.supplierNames,
       statuses: queryParams.statuses,
@@ -466,6 +474,9 @@ const handleExport = async () => {
 }
 
 onMounted(() => {
+  ProductTypeApi.getTypeList().then((data) => {
+    typeList.value = data
+  })
   loadFilterOptions()
   getList()
 })

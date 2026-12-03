@@ -52,7 +52,6 @@
       v-if="!editMode || !model.taxInherited"
       label="税率"
       prop="taxRateCode"
-      :required="model.taxIncluded"
     >
       <el-select
         v-model="model.taxRateCode"
@@ -225,6 +224,8 @@ const formRules = computed(() => ({
   ],
   taxRateCode: [
     {
+      required: model.value.taxIncluded && !(props.editMode && model.value.taxInherited) && !(props.optional && !configured()),
+      message: '请选择税率',
       validator: (_rule: any, value: string, callback: (error?: Error) => void) => {
         if ((props.editMode && model.value.taxInherited) || (props.optional && !configured())) {
           callback()
@@ -236,7 +237,7 @@ const formRules = computed(() => ({
         }
         callback()
       },
-      trigger: 'change'
+      trigger: ['change', 'blur']
     }
   ]
 }))

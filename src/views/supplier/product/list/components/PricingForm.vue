@@ -28,7 +28,7 @@
         <el-option label="不含税" :value="false" />
       </el-select>
     </el-form-item>
-    <el-form-item label="税率" prop="taxRateCode" :required="formData.taxIncluded">
+    <el-form-item label="税率" prop="taxRateCode">
       <el-select
         v-model="formData.taxRateCode"
         class="!w-160px"
@@ -267,6 +267,8 @@ const formRules = computed(() => ({
   taxIncluded: [{ required: true, message: '请选择是否含税', trigger: 'change' }],
   taxRateCode: [
     {
+      required: formData.taxIncluded,
+      message: '请选择税率',
       validator: (_rule: any, value: string, callback: (error?: Error) => void) => {
         if (formData.taxIncluded && !value) {
           callback(new Error('请选择税率'))
@@ -274,7 +276,7 @@ const formRules = computed(() => ({
         }
         callback()
       },
-      trigger: 'change'
+      trigger: ['change', 'blur']
     }
   ],
   'salesRule.mode': [{ required: true, message: '请选择销售价调价方式', trigger: 'change' }],
