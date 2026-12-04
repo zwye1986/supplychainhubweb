@@ -1,7 +1,7 @@
 import request from '@/config/axios'
 
 /** 与后端MerchantQuotaPlatform闭集一致；不是Connector或供应商档案标识。 */
-export const MERCHANT_QUOTA_PLATFORMS = ['RENYUE', 'QNM', 'SZ_CARD'] as const
+export const MERCHANT_QUOTA_PLATFORMS = ['RENYUE', 'QNM', 'SZ_CARD', 'HN_CSW'] as const
 export type MerchantQuotaPlatform = (typeof MERCHANT_QUOTA_PLATFORMS)[number]
 export interface QuotaChange {
   /** 每秒成功准入上限 */
