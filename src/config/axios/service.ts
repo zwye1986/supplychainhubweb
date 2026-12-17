@@ -21,7 +21,15 @@ declare module 'axios' {
   interface AxiosRequestConfig {
     /** 限频接口显式选择安全错误契约；认证刷新回放仍保留原配置与正文。 */
     frequencySafeErrors?: boolean
+    /** 逐条改价保留普通业务拒绝，原有消息和追踪号仍由拦截器展示。 */
+    retainBusinessError?: boolean
   }
+}
+
+interface RetainedBusinessError {
+  kind: 'business'
+  code: number
+  message: string
 }
 
 /** 限频错误只保留分类与安全业务结果，禁止携带Axios配置、正文和原始异常。 */
@@ -250,6 +258,10 @@ service.interceptors.response.use(
           message: traceId ? `错误追踪号: ${traceId}` : undefined,
           duration: 5000
         })
+      }
+      // 5xx 是系统结果，不作为可直接重试的业务拒绝交给批量表单。
+      if (config.retainBusinessError && typeof code === 'number' && (code < 500 || code >= 600)) {
+        return Promise.reject({ kind: 'business', code, message: msg } satisfies RetainedBusinessError)
       }
       return Promise.reject('error')
     } else {

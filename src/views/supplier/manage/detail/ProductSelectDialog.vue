@@ -1,6 +1,13 @@
 <template>
   <Dialog v-model="dialogVisible" title="新增供应商品" width="1600px" :scroll="true" max-height="70vh">
-    <el-alert class="mb-12px" type="info" :closable="false" title="可选择未归档的草稿、已上架、已下架 SKU。合作报价保存即生效；仅草稿首次补齐合作信息自动上架，已下架 SKU 需手动恢复。" />
+    <el-alert
+      class="mb-12px"
+      type="info"
+      :closable="false"
+    >
+      可选择未归档的草稿、已上架、已下架 SKU。保存成功后合作报价和履约版本同时生效，无需额外发布。
+      草稿 SKU 首次成功保存合作后自动上架；已下架 SKU 仍需在商品中心手动上架。
+    </el-alert>
 
     <el-row :gutter="16">
       <el-col :span="11">
@@ -28,7 +35,7 @@
             </el-form-item>
           </el-form>
 
-          <el-table ref="skuTableRef" v-loading="loading" :data="skuList" :span-method="spanMethod" border row-key="_rowKey" height="420" @selection-change="handleSelectionChange">
+          <el-table v-loading="loading" :data="skuList" :span-method="spanMethod" border row-key="_rowKey" height="420" @selection-change="handleSelectionChange">
             <el-table-column type="selection" width="45" :reserve-selection="true" />
             <el-table-column label="商品名称(SPU)" min-width="160">
               <template #default="{ row }">
@@ -57,43 +64,14 @@
       <el-col :span="13">
         <ContentWrap class="right-panel !mb-0">
           <div class="right-panel__scroll">
-            <div class="price-mode-tip mb-12px">
-              <div class="price-mode-tip__title">
-                <Icon icon="ep:info-filled" class="mr-4px" />
-                供应价模式说明
-              </div>
-              <ul class="price-mode-tip__list">
-                <li>
-                  <span class="price-mode-tip__label">固定值</span>
-                  <span>直接填入固定供应价。</span>
-                </li>
-                <li>
-                  <span class="price-mode-tip__label">实时更新</span>
-                  <span>按供应商 API 实时返回价格（点餐/电影票）。</span>
-                </li>
-                <li>
-                  <span class="price-mode-tip__label">按供货折扣</span>
-                  <span>按销售建议价 × 折扣率计算供应价。</span>
-                </li>
-              </ul>
-            </div>
-
             <div class="batch-config">
               <div class="batch-config__title">
                 <span>批量配置</span>
-                <span class="batch-config__hint">对已选数据一键应用一下设置</span>
+                <span class="batch-config__hint">为已选商品应用固定供应价等设置</span>
               </div>
               <div class="batch-config__row">
-                <el-select v-model="batchConfig.priceMode" size="small" class="!w-130px">
-                  <template #label="{ label, value }">
-                    {{ label || getDictLabel('supply_chain_offer_price_mode', value) || value }}
-                  </template>
-                  <el-option v-for="item in priceModeOptions" :key="item.value" :label="item.label" :value="item.value" />
-                </el-select>
-                <el-input-number v-if="batchConfig.priceMode === 'FIXED'" :controls="false" v-model="batchConfig.priceOrDiscount" :min="0" :precision="2" placeholder="供应价/折扣" size="small"
+                <el-input-number :controls="false" v-model="batchConfig.unitPriceYuan" :min="0" :precision="2" aria-label="批量固定供应价（元）" placeholder="固定供应价（元）" size="small"
                   class="!w-130px" />
-                <el-input-number v-else-if="batchConfig.priceMode === 'DISCOUNT'" :controls="false" v-model="batchConfig.priceOrDiscount" :min="0.01" :max="100" :precision="2" placeholder="供应价/折扣"
-                  size="small" class="!w-130px" />
                 <el-select v-model="batchConfig.taxIncluded" size="small" class="!w-100px" placeholder="是否含税" @change="onBatchTaxIncludedChange">
                   <el-option label="含税" :value="true" />
                   <el-option label="不含税" :value="false" />
@@ -130,19 +108,14 @@
                     {{ item.platformSkuName || item.platformSkuCode }}
                   </span>
                 </div>
-                <el-radio-group v-model="item.priceMode" aria-label="供应价模式" size="small" class="selected-sku__price-modes">
-                  <el-radio-button v-for="opt in priceModeOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</el-radio-button>
-                </el-radio-group>
                 <div class="selected-sku__fields">
                   <div class="sku-field">
                     <span class="sku-field__label">供应商商品编码</span>
                     <el-input v-model="item.externalSkuCode" aria-label="供应商商品编码" size="small" maxlength="128" placeholder="请输入商品编码" clearable class="!w-150px" />
                   </div>
                   <div class="sku-field">
-                    <span class="sku-field__label">{{ item.priceMode === 'FIXED' ? '固定值' : item.priceMode === 'REALTIME' ? '实时更新' : '供货折扣(%)' }}</span>
-                    <el-input v-if="item.priceMode === 'REALTIME'" model-value="API实时获取" disabled size="small" class="!w-120px" />
+                    <span class="sku-field__label">固定供应价（元）</span>
                     <el-input-number
-                      v-else-if="item.priceMode === 'FIXED'"
                       :controls="false"
                       :model-value="centsToYuan(item.unitPriceCents)"
                       :min="0"
@@ -151,18 +124,6 @@
                       size="small"
                       class="!w-110px"
                       @update:model-value="(val: number | undefined) => (item.unitPriceCents = yuanToCents(val))"
-                    />
-                    <el-input-number
-                      v-else
-                      :controls="false"
-                      :model-value="bpToPercent(item.discountBp)"
-                      :min="0.01"
-                      :max="100"
-                      :precision="2"
-                      aria-label="供货折扣（%）"
-                      size="small"
-                      class="!w-110px"
-                      @update:model-value="(val: number | undefined) => (item.discountBp = percentToBp(val))"
                     />
                   </div>
                   <div class="sku-field">
@@ -215,9 +176,15 @@
     ProductTypeApi,
     type ProductTypeVO
   } from '@/api/product'
-  import { SupplierApi, DraftReqVO, OfferFormItem, SupplyScopeView } from '@/api/supplier/manage'
-  import { bpToPercent, centsToYuan, formatCentsYuan, percentToBp, yuanToCents } from '@/utils/money'
-  import { DICT_TYPE, getDictLabel, getStrDictOptions } from '@/utils/dict'
+  import {
+    FIXED_OFFER_PRICE_MODE,
+    SupplierApi,
+    type DraftReqVO,
+    type OfferFormItem,
+    type SupplyScopeView
+  } from '@/api/supplier/manage'
+  import { centsToYuan, formatCentsYuan, yuanToCents } from '@/utils/money'
+  import { DICT_TYPE, getStrDictOptions } from '@/utils/dict'
   import { validateExternalSkuCode } from './utils/fulfillment'
   import { SKU_STATUS } from '@/utils/sku-shelf'
 
@@ -238,7 +205,6 @@
   const skuList = ref<SelectSkuRow[]>([])
   const total = ref(0)
   const selectedList = ref<OfferFormItem[]>([])
-  const skuTableRef = ref()
   const hasSupplyScope = ref(false)
   const supplyScopes = ref<SupplyScopeView[]>([])
 
@@ -257,10 +223,8 @@
     suggestedSalePrice?: number | null
   }
 
-  const priceModeOptions = computed(() => getStrDictOptions('supply_chain_offer_price_mode'))
   const supplyModeOptions = computed(() => getStrDictOptions('supply_chain_supply_mode'))
 
-  const getDefaultPriceMode = () => priceModeOptions.value[0]?.value || 'FIXED'
   const getDefaultSupplyMode = () => supplyModeOptions.value[0]?.value || ''
 
   const getSkuTypeCategoryPath = (row: SelectSkuRow) => {
@@ -335,8 +299,7 @@
   }
 
   const getDefaultBatchConfig = () => ({
-    priceMode: getDefaultPriceMode(),
-    priceOrDiscount: undefined as number | undefined,
+    unitPriceYuan: undefined as number | undefined,
     taxIncluded: false,
     taxRateCode: undefined as string | undefined,
     supplyMode: getDefaultSupplyMode(),
@@ -391,9 +354,8 @@
   defineExpose({ open })
 
   /**
-   * 选品投影分别保留市场价与 SKU 销售建议价，后者只作兼容提交提示；批量模式切换不能改写它。
-   * 服务端仍读取自身 SKU 快照做最终折扣准入，页面校验不能替代服务端校验。
-   * 设计见 docs/superpowers/specs/2026-10-11-supplier-offer-sale-price-alignment-design.md#5-前端展示与写入。
+   * 选品投影分别保留市场价与 SKU 销售建议价；后者只作兼容提交提示，不用于推导固定供应价。
+   * 见 docs/superpowers/specs/2026-10-24-sku-shelf-and-commercial-offer-design.md#52-履约版本与历史冻结。
    */
   const flattenProductPage = (spus: ProductManagementSpuItem[]): SelectSkuRow[] => {
     const rows: SelectSkuRow[] = []
@@ -497,7 +459,6 @@
         externalSkuCode: '',
         // 仅保留 SKU 建议价作为兼容提示，禁止市场价或旧 L1 兜底；详见定价口径修复设计 §5。
         suggestedPriceCents: row.suggestedSalePrice,
-        priceMode: getDefaultPriceMode(),
         supplyMode: getDefaultSupplyMode(),
         maxQuantity: 9999999,
         minQuantity: 1,
@@ -514,9 +475,7 @@
     const defaults = getDefaultBatchConfig()
     Object.assign(batchConfig, defaults)
     selectedList.value.forEach((item) => {
-      item.priceMode = defaults.priceMode
-      item.unitPriceCents = yuanToCents(defaults.priceOrDiscount)
-      item.discountBp = undefined
+      item.unitPriceCents = undefined
       item.taxIncluded = defaults.taxIncluded
       item.taxRateCode = defaults.taxRateCode
       item.supplyMode = defaults.supplyMode
@@ -534,18 +493,9 @@
       message.warning('批量配置含税时请选择税率')
       return
     }
+    const unitPriceCents = yuanToCents(batchConfig.unitPriceYuan)
     selectedList.value.forEach((item) => {
-      item.priceMode = batchConfig.priceMode
-      if (batchConfig.priceMode === 'FIXED') {
-        item.unitPriceCents = yuanToCents(batchConfig.priceOrDiscount)
-        item.discountBp = undefined
-      } else if (batchConfig.priceMode === 'DISCOUNT') {
-        item.discountBp = percentToBp(batchConfig.priceOrDiscount)
-        item.unitPriceCents = undefined
-      } else {
-        item.unitPriceCents = undefined
-        item.discountBp = undefined
-      }
+      item.unitPriceCents = unitPriceCents
       item.taxIncluded = batchConfig.taxIncluded
       item.taxRateCode = batchConfig.taxIncluded ? batchConfig.taxRateCode : undefined
       item.supplyMode = batchConfig.supplyMode
@@ -562,20 +512,12 @@
   }
 
   const toDraftReq = (item: OfferFormItem): DraftReqVO => {
-    const priceMode = item.priceMode || ''
     const payload: DraftReqVO = {
       platformSkuCode: item.platformSkuCode || '',
-      priceMode,
+      priceMode: FIXED_OFFER_PRICE_MODE,
+      unitPriceCents: item.unitPriceCents,
       supplyMode: item.supplyMode || item.offerSupplyMode || '',
       externalSkuCode: (item.externalSkuCode || '').trim()
-    }
-    if (priceMode === 'FIXED') {
-      const unitPriceCents = toDraftNumber(item.unitPriceCents)
-      if (unitPriceCents != null) payload.unitPriceCents = unitPriceCents
-    }
-    if (priceMode === 'DISCOUNT') {
-      const discountBp = toDraftNumber(item.discountBp)
-      if (discountBp != null) payload.discountBp = discountBp
     }
     const suggestedPriceCents = toDraftNumber(item.suggestedPriceCents)
     if (suggestedPriceCents != null) payload.suggestedPriceCents = suggestedPriceCents
@@ -602,25 +544,9 @@
         message.warning(`SKU「${skuName}」${externalSkuCodeError}`)
         return false
       }
-      if (!item.priceMode) {
-        message.warning(`SKU「${skuName}」请选择供应价模式`)
+      if (!item.unitPriceCents || !Number.isFinite(item.unitPriceCents) || item.unitPriceCents <= 0) {
+        message.warning(`SKU「${skuName}」固定值模式下供应价必须大于 0`)
         return false
-      }
-      if (item.priceMode === 'FIXED') {
-        if (!item.unitPriceCents || item.unitPriceCents <= 0) {
-          message.warning(`SKU「${skuName}」固定值模式下供应价必须大于 0`)
-          return false
-        }
-      } else if (item.priceMode === 'DISCOUNT') {
-        if (item.suggestedPriceCents == null || item.suggestedPriceCents <= 0) {
-          message.warning(`SKU「${skuName}」折扣模式要求SKU销售建议价大于0，请先在商品中心配置`)
-          return false
-        }
-        const percent = bpToPercent(item.discountBp) || 0
-        if (percent < 0.01 || percent > 100) {
-          message.warning(`SKU「${skuName}」供货折扣需在 0.01%~100% 之间`)
-          return false
-        }
       }
       if (!item.supplyMode && !item.offerSupplyMode) {
         message.warning(`SKU「${skuName}」请选择供货模式`)
@@ -639,7 +565,7 @@
   }
 
   const handleSubmit = async () => {
-    if (!validateSelected()) return
+    if (submitting.value || !validateSelected()) return
     if (!props.supplierCode) {
       message.error('缺少供应商编号，暂无法保存合作商品')
       return
@@ -649,12 +575,15 @@
       await SupplierApi.createOffers(props.supplierCode, {
         items: selectedList.value.map(toDraftReq)
       })
-      message.success('合作报价已保存并生效；已下架 SKU 仍需在商品中心手动上架')
-      dialogVisible.value = false
-      emit('success')
+    } catch {
+      // 拦截器已显示服务端错误与追踪号；保留选择和报价供修正后重试。
+      return
     } finally {
       submitting.value = false
     }
+    message.success('合作报价已保存并生效；已下架 SKU 仍需在商品中心手动上架')
+    dialogVisible.value = false
+    emit('success')
   }
 </script>
 
@@ -669,58 +598,6 @@
   .right-panel__scroll.is-edit {
     max-height: none;
     overflow: visible;
-  }
-
-  .price-mode-tip {
-    padding: 10px 12px;
-    border: 1px solid var(--el-color-warning-light-5);
-    border-radius: 8px;
-    background: linear-gradient(
-      135deg,
-      var(--el-color-warning-light-9) 0%,
-      var(--el-fill-color-blank) 100%
-    );
-  }
-
-  .price-mode-tip__title {
-    display: flex;
-    align-items: center;
-    margin-bottom: 8px;
-    color: var(--el-color-warning-dark-2);
-    font-size: 13px;
-    font-weight: 600;
-    line-height: 1.2;
-  }
-
-  .price-mode-tip__list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .price-mode-tip__list li {
-    display: flex;
-    gap: 8px;
-    align-items: flex-start;
-    margin-top: 6px;
-    color: var(--el-text-color-regular);
-    font-size: 12px;
-    line-height: 1.5;
-  }
-
-  .price-mode-tip__list li:first-child {
-    margin-top: 0;
-  }
-
-  .price-mode-tip__label {
-    flex: none;
-    min-width: 72px;
-    padding: 0 6px;
-    border-radius: 4px;
-    background: var(--el-color-warning-light-7);
-    color: var(--el-color-warning-dark-2);
-    font-weight: 600;
-    text-align: center;
   }
 
   .filter-pill-wrap {
@@ -867,10 +744,6 @@
     justify-content: space-between;
     gap: 12px;
     margin-bottom: 10px;
-  }
-
-  .selected-sku__price-modes {
-    margin-bottom: 18px;
   }
 
   .selected-sku__fields {

@@ -22,11 +22,9 @@
       </div>
     </div>
 
-    <el-alert class="mb-12px" type="info" :closable="false" title="供应价模式说明">
+    <el-alert class="mb-12px" type="info" :closable="false" title="新增和改价仅支持固定供应价">
       <div class="leading-22px">
-        <div>固定值：直接定价，供应价为固定金额。</div>
-        <div>实时更新：API实时获取价格（如点餐/电影票场景）。</div>
-        <div>按供货折扣：销售建议价 × 折扣率。</div>
+        历史的实时更新和按供货折扣仍按原模式展示；修改时须切换为固定价并填写金额。
       </div>
     </el-alert>
 
@@ -214,8 +212,7 @@
           <el-tag size="small" type="success" effect="plain">保存即生效</el-tag>
         </div>
         <el-alert class="mb-12px" type="info" :closable="false">
-          合作报价保存即生效；历史未生效合作通过本次保存激活。技术配置不阻止商业保存。 已下架 SKU
-          不会因改价或新增合作自动恢复，需在商品中心手动上架。
+          保存成功后合作报价和履约版本同时生效，无需额外发布。已下架 SKU 仍需在商品中心手动上架。
         </el-alert>
         <el-alert
           v-if="priceSaveError"
@@ -226,46 +223,25 @@
           show-icon
         />
         <el-form
-          v-if="priceIsBatch"
+          v-if="priceIsBatch && retryablePriceRows.length"
           :disabled="priceSubmitting"
           size="small"
           class="price-editor__batch"
         >
           <div class="price-editor__batch-title">
             <span>批量配置</span>
-            <span class="price-editor__batch-hint">对已选数据一键应用以下设置</span>
+            <span class="price-editor__batch-hint">为可提交的商品应用固定供应价等设置</span>
           </div>
           <div class="price-editor__batch-row">
-            <el-select v-model="priceForm.priceMode" aria-label="批量供应价模式" class="!w-130px">
-              <el-option
-                v-for="option in priceModeOptions"
-                :key="option.value"
-                :label="option.label"
-                :value="option.value"
-              />
-            </el-select>
             <el-input-number
-              v-if="priceForm.priceMode === 'FIXED'"
               v-model="priceForm.unitPriceYuan"
-              aria-label="批量供应价"
+              aria-label="批量固定供应价（元）"
               :controls="false"
               :min="0"
               :precision="2"
-              placeholder="供应价/折扣"
+              placeholder="固定供应价（元）"
               class="!w-130px"
             />
-            <el-input-number
-              v-else-if="priceForm.priceMode === 'DISCOUNT'"
-              v-model="priceForm.discountPercent"
-              aria-label="批量供货折扣"
-              :controls="false"
-              :min="0.01"
-              :max="100"
-              :precision="2"
-              placeholder="供应价/折扣"
-              class="!w-130px"
-            />
-            <el-input v-else model-value="API实时获取" disabled class="!w-130px" />
             <el-select
               v-model="priceForm.taxIncluded"
               aria-label="批量是否含税"
@@ -331,11 +307,16 @@
           </div>
           <div class="price-editor__batch-actions">
             <el-button @click="resetBatchPriceConfig">清空</el-button>
-            <el-button type="primary" @click="applyBatchPrice">应用</el-button>
+            <el-button type="primary" @click="applyBatchPrice">应用固定价</el-button>
           </div>
         </el-form>
-        <el-form v-else label-position="top" :disabled="priceSubmitting" class="price-editor__form">
-          <el-form-item v-if="!priceIsBatch" label="供应商商品编码" required>
+        <el-form
+          v-else-if="!priceIsBatch"
+          label-position="top"
+          :disabled="priceSubmitting"
+          class="price-editor__form"
+        >
+          <el-form-item label="供应商商品编码" required>
             <el-input
               v-model="priceForm.externalSkuCode"
               maxlength="128"
@@ -344,18 +325,24 @@
               clearable
             />
           </el-form-item>
-          <el-form-item label="供应价模式" required>
-            <el-radio-group v-model="priceForm.priceMode" class="price-editor__modes">
-              <el-radio-button
-                v-for="item in priceModeOptions"
-                :key="item.value"
-                :value="item.value"
-                >{{ item.label }}</el-radio-button
-              >
-            </el-radio-group>
-            <div class="price-editor__hint">{{ priceModeHint }}</div>
+          <el-form-item
+            v-if="priceRow && priceRow.priceMode !== FIXED_OFFER_PRICE_MODE"
+            label="历史供应价"
+          >
+            <span>{{ describeHistoricalPrice(priceRow) }}</span>
+            <el-button
+              v-if="priceForm.priceMode !== FIXED_OFFER_PRICE_MODE"
+              class="ml-12px"
+              @click="priceForm.priceMode = FIXED_OFFER_PRICE_MODE"
+            >
+              切换为固定价
+            </el-button>
           </el-form-item>
-          <el-form-item v-if="priceForm.priceMode === 'FIXED'" label="供应价（元）" required>
+          <el-form-item
+            v-if="priceForm.priceMode === FIXED_OFFER_PRICE_MODE"
+            label="固定供应价（元）"
+            required
+          >
             <el-input-number
               v-model="priceForm.unitPriceYuan"
               :controls="false"
@@ -364,20 +351,6 @@
               placeholder="请输入供应价"
               class="price-editor__number"
             />
-          </el-form-item>
-          <el-form-item v-else-if="priceForm.priceMode === 'DISCOUNT'" label="供货折扣(%)" required>
-            <el-input-number
-              v-model="priceForm.discountPercent"
-              :controls="false"
-              :min="0.01"
-              :max="100"
-              :precision="2"
-              placeholder="请输入折扣"
-              class="price-editor__number"
-            />
-          </el-form-item>
-          <el-form-item v-else label="供应价">
-            <el-input model-value="API实时获取" disabled class="price-editor__number" />
           </el-form-item>
           <div v-if="!priceIsBatch" class="price-editor__hint mb-16px">
             销售建议价：{{ formatCentsYuan(priceForm.suggestedPriceCents) }} 元
@@ -435,25 +408,30 @@
                 <div class="price-editor__sku-name">{{
                   row.platformSkuName || row.platformSkuCode
                 }}</div>
+                <el-alert
+                  v-if="row.saveFailure"
+                  class="mb-12px break-words"
+                  type="warning"
+                  :closable="false"
+                  :title="row.saveFailure.message"
+                  show-icon
+                />
                 <el-form
-                  :disabled="priceSubmitting"
+                  :disabled="priceSubmitting || row.saveFailure?.kind === 'uncertain'"
                   size="small"
                   :inline="true"
                   class="price-editor__sku-form"
                 >
-                  <el-radio-group
-                    v-model="row.form.priceMode"
-                    aria-label="供应价模式"
-                    size="small"
-                    class="mb-12px"
-                  >
-                    <el-radio-button
-                      v-for="option in priceModeOptions"
-                      :key="option.value"
-                      :value="option.value"
-                      >{{ option.label }}</el-radio-button
+                  <div v-if="row.priceMode !== FIXED_OFFER_PRICE_MODE" class="mb-12px">
+                    当前供应价：{{ describeHistoricalPrice(row) }}
+                    <el-button
+                      v-if="row.form.priceMode !== FIXED_OFFER_PRICE_MODE"
+                      class="ml-12px"
+                      @click="row.form.priceMode = FIXED_OFFER_PRICE_MODE"
                     >
-                  </el-radio-group>
+                      切换为固定价
+                    </el-button>
+                  </div>
                   <div class="price-editor__sku-fields">
                     <el-form-item label="供应商商品编码">
                       <el-input
@@ -466,16 +444,10 @@
                       />
                     </el-form-item>
                     <el-form-item
-                      :label="
-                        row.form.priceMode === 'FIXED'
-                          ? '固定值'
-                          : row.form.priceMode === 'DISCOUNT'
-                            ? '供货折扣(%)'
-                            : '供应价'
-                      "
+                      v-if="row.form.priceMode === FIXED_OFFER_PRICE_MODE"
+                      label="固定供应价（元）"
                     >
                       <el-input-number
-                        v-if="row.form.priceMode === 'FIXED'"
                         v-model="row.form.unitPriceYuan"
                         aria-label="固定供应价（元）"
                         :controls="false"
@@ -484,18 +456,6 @@
                         placeholder="供应价"
                         class="!w-110px"
                       />
-                      <el-input-number
-                        v-else-if="row.form.priceMode === 'DISCOUNT'"
-                        v-model="row.form.discountPercent"
-                        aria-label="供货折扣（%）"
-                        :controls="false"
-                        :min="0.01"
-                        :max="100"
-                        :precision="2"
-                        placeholder="折扣"
-                        class="!w-110px"
-                      />
-                      <el-input v-else model-value="API实时获取" disabled class="!w-110px" />
                     </el-form-item>
                     <el-form-item label="是否含税">
                       <el-select
@@ -568,9 +528,16 @@
         </template>
       </div>
       <template #footer>
-        <el-button :disabled="priceSubmitting" @click="priceVisible = false">取 消</el-button>
-        <el-button type="primary" :loading="priceSubmitting" @click="submitPrice">
-          {{ priceIsBatch ? `保存 ${batchPriceRows.length} 个 SKU 的变更` : '保存变更' }}
+        <el-button :disabled="priceSubmitting" @click="priceVisible = false">
+          {{ priceIsBatch && !retryablePriceRows.length ? '关闭' : '取 消' }}
+        </el-button>
+        <el-button
+          v-if="!priceIsBatch || retryablePriceRows.length"
+          type="primary"
+          :loading="priceSubmitting"
+          @click="submitPrice"
+        >
+          {{ priceIsBatch ? `保存 ${retryablePriceRows.length} 个 SKU 的变更` : '保存变更' }}
         </el-button>
       </template>
     </Dialog>
@@ -613,10 +580,16 @@
 </template>
 
 <script lang="ts" setup>
-import { SupplierApi, DraftReqVO, OfferListItem, SupplyScopeView } from '@/api/supplier/manage'
+import {
+  FIXED_OFFER_PRICE_MODE,
+  SupplierApi,
+  type DraftReqVO,
+  type OfferListItem,
+  type SupplyScopeView
+} from '@/api/supplier/manage'
 import { ProductTypeApi } from '@/api/product'
 import { skuStatusLabel, formatSkuUnshelve, SKU_STATUS } from '@/utils/sku-shelf'
-import { bpToPercent, centsToYuan, formatCentsYuan, percentToBp, yuanToCents } from '@/utils/money'
+import { bpToPercent, centsToYuan, formatCentsYuan, yuanToCents } from '@/utils/money'
 import { getDictLabel, getStrDictOptions } from '@/utils/dict'
 import type { FormInstance, FormRules } from 'element-plus'
 import ProductSelectDialog from './ProductSelectDialog.vue'
@@ -645,14 +618,27 @@ const priceSubmitting = ref(false)
 const priceRow = ref<OfferListItem>()
 const priceIsBatch = ref(false)
 const batchPriceRows = ref<BatchPriceRow[]>([])
-const priceSaveError = ref('')
+const batchSavedCount = ref(0)
+const retryablePriceRows = computed(() =>
+  batchPriceRows.value.filter((row) => row.saveFailure?.kind !== 'uncertain')
+)
+const priceSaveError = computed(() => {
+  const uncertainCount = batchPriceRows.value.length - retryablePriceRows.value.length
+  const failureCount = retryablePriceRows.value.filter((row) => row.saveFailure).length
+  if (!failureCount && !uncertainCount) return ''
+  const summary = [`已保存 ${batchSavedCount.value} 个 SKU`]
+  if (failureCount) summary.push(`${failureCount} 个失败`)
+  if (uncertainCount) summary.push(`${uncertainCount} 个结果未确认`)
+  return `${summary.join('，')}。${failureCount ? '可在此重试明确失败的商品。' : ''}${
+    uncertainCount ? '请回到合作商品列表核对未确认的商品，再决定是否重新改价。' : ''
+  }`
+})
 
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 20
 })
 
-const priceModeOptions = computed(() => getStrDictOptions('supply_chain_offer_price_mode'))
 const supplyModeOptions = computed(() => getStrDictOptions('supply_chain_supply_mode'))
 const taxRateOptions = computed(() => getStrDictOptions('supply_chain_tax_rate'))
 
@@ -696,9 +682,8 @@ const priceForm = reactive({
   offerNo: '',
   platformSkuCode: '',
   externalSkuCode: '',
-  priceMode: 'FIXED',
+  priceMode: '',
   unitPriceYuan: undefined as number | undefined,
-  discountPercent: undefined as number | undefined,
   suggestedPriceCents: undefined as number | null | undefined,
   taxIncluded: false,
   taxRateCode: undefined as string | undefined,
@@ -707,7 +692,10 @@ const priceForm = reactive({
   minQuantity: undefined as number | undefined
 })
 
-type BatchPriceRow = OfferListItem & { form: typeof priceForm }
+type BatchPriceRow = OfferListItem & {
+  form: typeof priceForm
+  saveFailure?: { kind: 'business' | 'uncertain'; message: string }
+}
 
 const resetBatchPriceConfig = () => {
   if (priceSubmitting.value) return
@@ -715,9 +703,8 @@ const resetBatchPriceConfig = () => {
     offerNo: '',
     platformSkuCode: '',
     externalSkuCode: '',
-    priceMode: priceModeOptions.value[0]?.value || 'FIXED',
+    priceMode: FIXED_OFFER_PRICE_MODE,
     unitPriceYuan: undefined,
-    discountPercent: undefined,
     suggestedPriceCents: undefined,
     taxIncluded: false,
     taxRateCode: undefined,
@@ -747,20 +734,9 @@ const batchPriceGroups = computed(() => {
 
 const applyBatchPrice = () => {
   if (priceSubmitting.value) return
-  if (priceForm.priceMode === 'FIXED') {
-    const cents = yuanToCents(priceForm.unitPriceYuan)
-    if (!cents || !Number.isFinite(cents) || cents <= 0) {
-      message.warning('固定值模式下供应价必须大于 0')
-      return
-    }
-  } else if (priceForm.priceMode === 'DISCOUNT') {
-    const percent = priceForm.discountPercent
-    if (percent == null || !Number.isFinite(percent) || percent < 0.01 || percent > 100) {
-      message.warning('供货折扣需在 0.01%~100% 之间')
-      return
-    }
-  } else if (priceForm.priceMode !== 'REALTIME') {
-    message.warning('请选择供应价模式')
+  const cents = yuanToCents(priceForm.unitPriceYuan)
+  if (!cents || !Number.isFinite(cents) || cents <= 0) {
+    message.warning('固定值模式下供应价必须大于 0')
     return
   }
   if (priceForm.taxIncluded && !priceForm.taxRateCode) {
@@ -779,25 +755,17 @@ const applyBatchPrice = () => {
     message.warning('供货上限不能小于最低起购量')
     return
   }
-  for (const row of batchPriceRows.value) {
-    row.form.priceMode = priceForm.priceMode
+  for (const row of retryablePriceRows.value) {
+    row.form.priceMode = FIXED_OFFER_PRICE_MODE
     row.form.unitPriceYuan = priceForm.unitPriceYuan
-    row.form.discountPercent = priceForm.discountPercent
     row.form.taxIncluded = priceForm.taxIncluded
     row.form.taxRateCode = priceForm.taxIncluded ? priceForm.taxRateCode : undefined
     row.form.supplyMode = priceForm.supplyMode
     row.form.maxQuantity = priceForm.maxQuantity
     row.form.minQuantity = priceForm.minQuantity
   }
-  message.success('批量配置已应用到全部 SKU，请确认后保存变更')
+  message.success('批量配置已应用到可提交的 SKU，请确认后保存变更')
 }
-
-const priceModeHint = computed(() => {
-  if (priceForm.priceMode === 'FIXED') return '直接设置固定供应价，金额单位为元。'
-  if (priceForm.priceMode === 'DISCOUNT')
-    return '供应价 = 各 SKU 销售建议价 × 折扣率，例如填 90 表示按建议价的 90% 供货。'
-  return '供应价由供应商 API 实时获取，无需手动填写金额。'
-})
 
 const beforePriceClose = (done: () => void) => {
   if (!priceSubmitting.value) done()
@@ -878,7 +846,7 @@ const loadCategoryTags = async () => {
  * 设计见 docs/superpowers/specs/2026-10-11-supplier-offer-sale-price-alignment-design.md#5-前端展示与写入。
  */
 const formatSupplyPrice = (row: OfferListItem) => {
-  if (row.priceMode === 'FIXED') {
+  if (row.priceMode === FIXED_OFFER_PRICE_MODE) {
     return formatCentsYuan(row.unitPriceCents)
   }
   if (row.priceMode === 'DISCOUNT') {
@@ -892,6 +860,16 @@ const formatSupplyPrice = (row: OfferListItem) => {
     return '-'
   }
   return '-'
+}
+
+const describeHistoricalPrice = (row: OfferListItem) => {
+  if (row.priceMode === 'DISCOUNT') {
+    const percent = bpToPercent(row.discountBp)
+    const price = formatSupplyPrice(row)
+    return `按供货折扣${percent == null ? '' : ` ${percent}%`}${price === '-' ? '' : `（${price} 元）`}`
+  }
+  if (row.priceMode === 'REALTIME') return '实时更新（由供应商 API 获取）'
+  return getDictLabel('supply_chain_offer_price_mode', row.priceMode) || row.priceMode || '-'
 }
 
 const getList = async () => {
@@ -1044,7 +1022,6 @@ const openEdit = (row: OfferListItem) => {
   priceRow.value = row
   priceIsBatch.value = false
   batchPriceRows.value = []
-  priceSaveError.value = ''
   Object.assign(priceForm, getRowPriceForm(row))
   priceVisible.value = true
 }
@@ -1053,9 +1030,9 @@ const getRowPriceForm = (row: OfferListItem) => ({
   offerNo: row.offerNo || '',
   platformSkuCode: row.platformSkuCode || '',
   externalSkuCode: row.externalSkuCode || '',
-  priceMode: row.priceMode || 'FIXED',
-  unitPriceYuan: centsToYuan(row.unitPriceCents),
-  discountPercent: bpToPercent(row.discountBp),
+  priceMode: row.priceMode || '',
+  // 历史折扣或实时价只展示，不能作为切换后的初始固定价。
+  unitPriceYuan: row.priceMode === FIXED_OFFER_PRICE_MODE ? centsToYuan(row.unitPriceCents) : undefined,
   suggestedPriceCents: row.suggestedSalePriceCents,
   taxIncluded: row.taxIncluded ?? false,
   taxRateCode: row.taxIncluded ? row.taxRateCode : undefined,
@@ -1081,7 +1058,7 @@ const openBatchPrice = () => {
   ]
   priceIsBatch.value = true
   priceRow.value = undefined
-  priceSaveError.value = ''
+  batchSavedCount.value = 0
   resetBatchPriceConfig()
   priceVisible.value = true
 }
@@ -1093,8 +1070,8 @@ const buildPricePayload = (form: typeof priceForm, skuLabel = ''): DraftReqVO | 
     warn('缺少合作商品编号或平台 SKU 编号')
     return
   }
-  if (!['FIXED', 'DISCOUNT', 'REALTIME'].includes(form.priceMode)) {
-    warn('请选择供应价模式')
+  if (form.priceMode !== FIXED_OFFER_PRICE_MODE) {
+    warn('请先切换为固定价并填写供应价')
     return
   }
   if (!form.supplyMode) {
@@ -1110,33 +1087,19 @@ const buildPricePayload = (form: typeof priceForm, skuLabel = ''): DraftReqVO | 
     warn('含税时请选择税率')
     return
   }
+  const unitPriceCents = yuanToCents(form.unitPriceYuan)
+  if (!unitPriceCents || !Number.isFinite(unitPriceCents) || unitPriceCents <= 0) {
+    warn('固定值模式下供应价必须大于 0')
+    return
+  }
   const payload: DraftReqVO = {
     platformSkuCode: form.platformSkuCode,
     priceMode: form.priceMode,
+    unitPriceCents,
     supplyMode: form.supplyMode,
     externalSkuCode: form.externalSkuCode.trim(),
     taxIncluded: form.taxIncluded,
     ...(form.taxIncluded ? { taxRateCode: form.taxRateCode } : {})
-  }
-  if (form.priceMode === 'FIXED') {
-    const unitPriceCents = yuanToCents(form.unitPriceYuan)
-    if (!unitPriceCents || !Number.isFinite(unitPriceCents) || unitPriceCents <= 0) {
-      warn('固定值模式下供应价必须大于 0')
-      return
-    }
-    payload.unitPriceCents = unitPriceCents
-  } else if (form.priceMode === 'DISCOUNT') {
-    if (form.suggestedPriceCents == null || form.suggestedPriceCents <= 0) {
-      warn('折扣模式要求SKU销售建议价大于0，请先在商品中心配置')
-      return
-    }
-    const percent = form.discountPercent || 0
-    if (!Number.isFinite(percent) || percent < 0.01 || percent > 100) {
-      warn('供货折扣需在 0.01%~100% 之间')
-      return
-    }
-    const discountBp = percentToBp(percent)
-    if (discountBp != null) payload.discountBp = discountBp
   }
   const suggestedPriceCents = toDraftNumber(form.suggestedPriceCents)
   if (suggestedPriceCents != null) payload.suggestedPriceCents = suggestedPriceCents
@@ -1151,40 +1114,60 @@ const buildPricePayload = (form: typeof priceForm, skuLabel = ''): DraftReqVO | 
   return payload
 }
 
+/**
+ * 逐条提交并保留各行回执：只有明确拒绝的行可以在本次对话框内重试；结果未确认的行须先核对。
+ * 见 docs/superpowers/plans/2026-12-16-cooperative-offer-save-ready.md#2-管理端把拒绝原因留在当前操作里。
+ */
 const submitBatchPrice = async () => {
   const supplierCode = props.supplierCode
-  if (!batchPriceRows.value.length) {
-    message.warning('请先选择要改价的商品')
-    return
-  }
+  if (!retryablePriceRows.value.length) return
   const requests: { row: BatchPriceRow; payload: DraftReqVO }[] = []
-  for (const row of batchPriceRows.value) {
+  for (const row of retryablePriceRows.value) {
     const payload = buildPricePayload(row.form, row.platformSkuName || row.platformSkuCode)
     if (!payload) return
     requests.push({ row, payload })
   }
   priceSubmitting.value = true
-  priceSaveError.value = ''
-  const failed: BatchPriceRow[] = []
+  const saved = new Set<string>()
+  let savedInactiveSku = false
   try {
-    // 复用已有逐商品编辑接口，不自动发布；失败行单独保留，重试不重复提交成功行。
     for (const { row, payload } of requests) {
       try {
-        await SupplierApi.updateOffer(supplierCode, row.offerNo!, payload)
-      } catch {
-        failed.push(row)
+        const confirmed = await SupplierApi.updateOffer(supplierCode, row.form.offerNo, payload, {
+          retainBusinessError: true
+        })
+        if (confirmed === true) {
+          saved.add(row.form.offerNo)
+          savedInactiveSku ||= row.platformSkuStatus === SKU_STATUS.INACTIVE
+          continue
+        }
+      } catch (error) {
+        if (
+          typeof error === 'object' &&
+          error !== null &&
+          'kind' in error &&
+          error.kind === 'business' &&
+          'message' in error &&
+          typeof error.message === 'string'
+        ) {
+          row.saveFailure = { kind: 'business', message: error.message }
+          continue
+        }
       }
+      row.saveFailure = { kind: 'uncertain', message: '未确认保存结果，请核对后重试' }
     }
-    const savedCount = requests.length - failed.length
-    if (failed.length) {
-      batchPriceRows.value = failed
-      priceSaveError.value = `已保存 ${savedCount} 个 SKU，${failed.length} 个失败。下方仅保留失败商品，可重试保存。`
+    batchSavedCount.value += saved.size
+    batchPriceRows.value = batchPriceRows.value.filter((row) => !saved.has(row.form.offerNo))
+    if (batchPriceRows.value.length) {
       message.warning(priceSaveError.value)
     } else {
-      message.success(`已保存 ${savedCount} 个 SKU 的合作报价并已生效`)
+      message.success(`已保存 ${batchSavedCount.value} 个 SKU 的合作报价并已生效`)
       priceVisible.value = false
     }
-    if (savedCount) await getList()
+    if (savedInactiveSku) message.warning('合作报价已生效，平台商品仍为已下架，需手动上架')
+    if (saved.size || batchPriceRows.value.some((row) => row.saveFailure?.kind === 'uncertain')) {
+      await getList()
+    }
   } finally {
     priceSubmitting.value = false
   }
@@ -1205,15 +1188,18 @@ const submitPrice = async () => {
   priceSubmitting.value = true
   try {
     await SupplierApi.updateOffer(props.supplierCode, priceForm.offerNo, payload)
-    message.success('合作报价已保存并已生效')
-    if (priceRow.value?.platformSkuStatus === SKU_STATUS.INACTIVE) {
-      message.warning('合作报价已生效，平台商品仍为已下架，需手动上架')
-    }
-    priceVisible.value = false
-    await getList()
+  } catch {
+    // 拦截器已显示服务端错误与追踪号；保留弹窗及本次输入。
+    return
   } finally {
     priceSubmitting.value = false
   }
+  message.success('合作报价已保存并已生效')
+  if (priceRow.value?.platformSkuStatus === SKU_STATUS.INACTIVE) {
+    message.warning('合作报价已生效，平台商品仍为已下架，需手动上架')
+  }
+  priceVisible.value = false
+  await getList()
 }
 
 const handleDelete = async (offerNo?: string) => {
@@ -1297,10 +1283,6 @@ defineExpose({ reload })
   line-height: 1.6;
   color: var(--el-text-color-secondary);
   overflow-wrap: anywhere;
-}
-
-.price-editor__modes {
-  width: 100%;
 }
 
 .price-editor__code {

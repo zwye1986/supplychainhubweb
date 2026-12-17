@@ -1,6 +1,8 @@
 import request from '@/config/axios'
 import qs from 'qs'
 
+export const FIXED_OFFER_PRICE_MODE = 'FIXED'
+
 export type {
   SupplierContactVO,
   SupplierSupplyConfigVO,
@@ -175,7 +177,7 @@ export const SupplierApi = {
     })
   },
 
-  /** 批量新增合作商品：POST /suppliers/{supplierCode}/offers，body.items 优先，新增默认 SUSPENDED，保存报价后需正式发布上架 */
+  /** 批量新增合作商品：报价与履约版本一起保存，已下架 SKU 仍需手动上架。 */
   createOffers: async (supplierCode: string, data: OfferItemsReqVO) => {
     return await request.post<string[]>({
       url: `/supply-chain/suppliers/${supplierCode}/offers`,
@@ -183,11 +185,17 @@ export const SupplierApi = {
     })
   },
 
-  /** 编辑合作商品：PUT /suppliers/{supplierCode}/offers/{offerNo}，不提交评分 */
-  updateOffer: async (supplierCode: string, offerNo: string, data: DraftReqVO) => {
+  /** 改价成功即就绪，不提交评分；仅逐条批量改价选择保留业务拒绝的结构化数据。 */
+  updateOffer: async (
+    supplierCode: string,
+    offerNo: string,
+    data: DraftReqVO,
+    options?: { retainBusinessError: true }
+  ) => {
     return await request.put<boolean>({
       url: `/supply-chain/suppliers/${supplierCode}/offers/${offerNo}`,
-      data
+      data,
+      ...options
     })
   },
 
